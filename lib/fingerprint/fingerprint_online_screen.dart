@@ -51,6 +51,9 @@ class _FingerprintOnlineScreenState extends State<FingerprintOnlineScreen> {
   final FingerprintMatcher _matcher = FingerprintMatcher();
   final MapController _mapController = MapController();
   static const String _memoryKey = 'memory';
+  static const String _assetDatasetKey = 'asset:fingerprints';
+  static const String _assetDatasetName = 'fingerprints.json';
+  static const String _assetDatasetPath = 'assets/fingerprints.json';
   bool _permissionRequestInProgress = false;
 
   bool _isScanning = false;
@@ -126,8 +129,13 @@ class _FingerprintOnlineScreenState extends State<FingerprintOnlineScreen> {
 
   Future<void> _loadDatasets() async {
     try {
-      final directory = await getApplicationDocumentsDirectory();
       final entries = <_DatasetInfo>[];
+      final embedded = await _loadEmbeddedDataset();
+      if (embedded != null) {
+        entries.add(embedded);
+      }
+
+      final directory = await getApplicationDocumentsDirectory();
       if (await directory.exists()) {
         await for (final entity in directory.list()) {
           if (entity is! File) continue;
@@ -152,6 +160,10 @@ class _FingerprintOnlineScreenState extends State<FingerprintOnlineScreen> {
           entries.any((element) => element.key == _selectedDatasetKey);
       if (!selectedExists) {
         _onDatasetSelected(_memoryKey);
+      } else if (_selectedDatasetKey == _memoryKey &&
+          widget.repository.samples.isEmpty &&
+          entries.isNotEmpty) {
+        _onDatasetSelected(entries.first.key);
       }
     } catch (error) {
       if (!mounted) return;
@@ -166,47 +178,71 @@ class _FingerprintOnlineScreenState extends State<FingerprintOnlineScreen> {
       final raw = await file.readAsString();
       final data = jsonDecode(raw);
       if (data is! Map) return null;
-      final samplesRaw = data['samples'];
-      if (samplesRaw is! List) return null;
-
-      final samples = <FingerprintSample>[];
-      for (final item in samplesRaw) {
-        if (item is Map<String, dynamic>) {
-          samples.add(FingerprintSample.fromJson(item));
-        } else if (item is Map) {
-          samples.add(
-            FingerprintSample.fromJson(
-              item.map((key, value) => MapEntry(key.toString(), value)),
-            ),
-          );
-        }
-      }
-
-      final area = data['areaMeters'];
-      double? width;
-      double? height;
-      if (area is Map) {
-        width = (area['width'] as num?)?.toDouble();
-        height = (area['height'] as num?)?.toDouble();
-      }
-      final generatedAtRaw = data['generatedAt'];
-      DateTime? generatedAt;
-      if (generatedAtRaw is String) {
-        generatedAt = DateTime.tryParse(generatedAtRaw);
-      }
-
       final name = p.basename(file.path);
-      return _DatasetInfo(
-        key: file.path,
-        name: name,
-        samples: samples,
-        generatedAt: generatedAt,
-        width: width,
-        height: height,
+      return _datasetFromMap(data, key: file.path, name: name);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Load fingerprint dataset bundled in assets
+  Future<_DatasetInfo?> _loadEmbeddedDataset() async {
+    try {
+      final raw = await rootBundle.loadString(_assetDatasetPath);
+      final data = jsonDecode(raw);
+      if (data is! Map) return null;
+      return _datasetFromMap(
+        data,
+        key: _assetDatasetKey,
+        name: _assetDatasetName,
       );
     } catch (_) {
       return null;
     }
+  }
+
+  _DatasetInfo? _datasetFromMap(
+    Map<dynamic, dynamic> data, {
+    required String key,
+    required String name,
+  }) {
+    final samplesRaw = data['samples'];
+    if (samplesRaw is! List) return null;
+
+    final samples = <FingerprintSample>[];
+    for (final item in samplesRaw) {
+      if (item is Map<String, dynamic>) {
+        samples.add(FingerprintSample.fromJson(item));
+      } else if (item is Map) {
+        samples.add(
+          FingerprintSample.fromJson(
+            item.map((key, value) => MapEntry(key.toString(), value)),
+          ),
+        );
+      }
+    }
+
+    final area = data['areaMeters'];
+    double? width;
+    double? height;
+    if (area is Map) {
+      width = (area['width'] as num?)?.toDouble();
+      height = (area['height'] as num?)?.toDouble();
+    }
+    final generatedAtRaw = data['generatedAt'];
+    DateTime? generatedAt;
+    if (generatedAtRaw is String) {
+      generatedAt = DateTime.tryParse(generatedAtRaw);
+    }
+
+    return _DatasetInfo(
+      key: key,
+      name: name,
+      samples: samples,
+      generatedAt: generatedAt,
+      width: width,
+      height: height,
+    );
   }
 
   Future<void> _checkAsset() async {
