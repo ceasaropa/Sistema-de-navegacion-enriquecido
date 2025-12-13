@@ -68,8 +68,8 @@ flutter:
     - assets/planta1.png #para usar mapa plantabsegundo piso de la FIET
     - assets/plano.jpg #para usar mapa ejemplo
     - assets/pois.json #para tomar los puntos de interes POIS
-    - assets/fingerprints.json #dataset de huellas embebido
     - assets/obst/ # carpeta de obstáculos (incluye obstacles.json por defecto)
+    - assets/fingerprints.json
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

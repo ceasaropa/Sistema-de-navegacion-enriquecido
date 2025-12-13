@@ -37,27 +37,18 @@ class FingerprintMatcher {
     Map<String, int> a,
     Map<String, int> b,
   ) {
-    // Only compare common BSSID; if none overlap, discard (infinite distance).
-    final common = a.keys.toSet().intersection(b.keys.toSet());
-    if (common.isEmpty) return double.infinity;
+    // Only compare common BSSID; lack of overlap means discard (infinite distance).
+    final keys = a.keys.toSet().intersection(b.keys.toSet());
+    if (keys.isEmpty) return double.infinity;
 
     double sumSq = 0;
-    for (final k in common) {
+    for (final k in keys) {
       final va = a[k];
       final vb = b[k];
       if (va == null || vb == null) continue;
       final diff = (va - vb).toDouble();
       sumSq += diff * diff;
     }
-
-    // Penalizar APs que están en la huella pero NO aparecen en el escaneo actual.
-    // Esto refuerza coincidencias con mayor solapamiento.
-    const double missingPenaltyDbm = 25.0;
-    final missingFromScan = b.keys.toSet().difference(a.keys.toSet());
-    for (final _ in missingFromScan) {
-      sumSq += missingPenaltyDbm * missingPenaltyDbm;
-    }
-
     return sumSq == 0 ? 0 : math.sqrt(sumSq);
   }
 }

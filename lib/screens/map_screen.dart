@@ -1,4 +1,4 @@
-//Version 11/11 TG-CS
+﻿//Version 11/11 TG-CS
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -6,9 +6,6 @@ import '../models/node.dart';
 import 'dart:collection';
 import 'dart:async';
 import 'dart:math';
-
-// For transparency of image
-import 'dart:ui' as ui;
 
 // For working with .json
 import 'dart:convert';
@@ -27,73 +24,46 @@ import '../models/sensor_states.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 
-// Navigation import
+import 'map/dataset_info.dart';
+import 'map/dataset_loader.dart';
+import 'map/map_constants.dart';
+import 'map/map_initialization_context.dart';
 import 'home_screen.dart';
-import '../fingerprint/fingerprint_training_screen.dart';
 import '../fingerprint/fingerprint_repository.dart';
 import '../fingerprint/fingerprint_sample.dart';
 import '../fingerprint/fingerprint_matcher.dart';
+import '../fingerprint/fingerprint_training_screen.dart';
 
 // WiFi scanning
 import 'package:wifi_scan/wifi_scan.dart';
 
-const String kMapAssetPath = 'assets/planta1.png';
-const double kPixelsPerMeter = 39.51; // Imagen calibrada a 39.51 px por metro
-const double kMapNorthDegrees = 0; // Norte del plano (grados)
+part 'map_screen_wifi.dart';
+part 'map_screen_layers.dart';
+part 'map_screen_datasets.dart';
+part 'map_screen_arrows.dart';
+part 'map_screen_view.dart';
+part 'map_screen_editor.dart';
+part 'map_screen_grid.dart';
+part 'map_screen_routes.dart';
+part 'map_screen_scaffold.dart';
 
-Future<ui.Image> loadUiImage(String assetPath) async {
-  final data = await rootBundle.load(assetPath);
-  final bytes = data.buffer.asUint8List();
-  final codec = await ui.instantiateImageCodec(bytes);
-  final frame = await codec.getNextFrame();
-  return frame.image;
-}
-
-// Map initialization context for tracking state and errors
-class MapInitializationContext {
-  bool gridInitialized = false;
-  bool sensorsAvailable = false;
-  bool animationsEnabled = false;
-  bool poisLoaded = false;
-  bool mapCreated = false;
-  bool obstaclesLoaded = false;
-  List<String> errors = [];
-  DateTime? lastAttempt;
-  int retryCount = 0;
-
-  void addError(String error) {
-    errors.add('${DateTime.now()}: $error');
-    debugPrint('Map Init Error: $error');
-  }
-
-  void reset() {
-    gridInitialized = false;
-    sensorsAvailable = false;
-    animationsEnabled = false;
-    poisLoaded = false;
-    mapCreated = false;
-    obstaclesLoaded = false;
-    errors.clear();
-    lastAttempt = DateTime.now();
-  }
-
-  bool get hasMinimalRequirements => gridInitialized;
-  bool get hasFullFunctionality =>
-      gridInitialized && sensorsAvailable && animationsEnabled && poisLoaded;
-
-  String get statusSummary {
-    final components = <String>[];
-    if (gridInitialized) components.add('Grid');
-    if (sensorsAvailable) components.add('Sensors');
-    if (animationsEnabled) components.add('Animations');
-    if (poisLoaded) components.add('POIs');
-    if (obstaclesLoaded) components.add('Obstacles');
-
-    return components.isEmpty
-        ? 'No components initialized'
-        : 'Initialized: ${components.join(", ")}';
-  }
-}
+const String kMemoryDatasetKey = 'memory';
+const String kAssetDatasetKey = 'asset:fingerprints';
+const String kAssetDatasetPath = 'assets/fingerprints.json';
+const String kAssetDatasetName = 'fingerprints.json';
+const Map<String, IconData> kPoiIconOptions = {
+  'info': Icons.info,
+  'flag': Icons.flag,
+  'home': Icons.home,
+  'star': Icons.star,
+  'medical': Icons.local_hospital,
+  'school': Icons.school,
+  'place': Icons.place,
+  'stairs': Icons.stairs,
+  'extinguisher': Icons.local_fire_department,
+  'power': Icons.electrical_services,
+  'room': Icons.meeting_room,
+};
 
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
@@ -131,12 +101,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   // Trail of raw IMU positions para contraste
   final List<LatLng> _rawTrail = [];
   static const double _trailDistanceThresholdMeters = 0.25;
-  // IMU-only sampling (guardar cada punto reportado)
-  final List<LatLng> _imuMeterSamples = [];
-  final List<int> _imuSampleTimestamps = [];
-  // Ruta real ingresada por el usuario (muestreada cada _realRouteSamplingMeters)
-  List<LatLng> _realMeterRoute = [];
-  static const double _realRouteSamplingMeters = 1.0;
 
   void _recomputeGridMetrics() {
     try {
@@ -181,19 +145,25 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
   late List<List<Node>> grid;
 
-  Set<Point<int>> obstacles = {};
+  Set<Point<int>> obstacles = {}; // union of base + user
+  Set<Point<int>> _baseObstacles = {}; // loaded from assets
+  final Set<Point<int>> _userObstacles = {}; // added manually
   Set<Point<int>> _inflatedObstacles = {};
+  Set<Point<int>> _inflatedUserObstacles = {};
   final ObstaclesRepository _obstaclesRepo = ObstaclesRepository();
 
   final MapController _mapController = MapController();
   // Here the calculated route will be stored
   List<LatLng> path = [];
+  List<LatLng> _primaryRoute = [];
+  List<LatLng> _recalculatedRoute = [];
+  bool _isRecalculationPending = false;
   static const double _routeSnapDistanceMeters = 1.2;
   static const double _routeDirectionToleranceMeters = 0.4;
   static const double _arrivalThresholdMeters = 1.0;
   double? _lastDistanceToGoalMeters;
 
-  // Recalculaciï¿½n automï¿½tica de ruta
+  // Recalculación automática de ruta
   static const double _offRouteThresholdMeters = 2.0;
   static const Duration _offRouteRecalcCooldown = Duration(seconds: 5);
   DateTime? _lastOffRouteRecalcAt;
@@ -210,9 +180,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   bool showgraph = false;
   LatLng? _knnLatLng;
   double? _knnDistance;
-  static const double _kKnnOriginThreshold = double.infinity; // sin umbral efectivo
+  static const double _kKnnOriginThreshold = 8.0;
   bool _isCalculatingRoute = false;
   bool _isAddingPOIMode = false;
+  bool _isAddingObstacleMode = false;
   bool _isSelectingKnnOrigin = false;
 
   // Fingerprint and WiFi scanning
@@ -222,27 +193,22 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   FingerprintMatcherResult? _matcherResult;
   LatLng? _estimatedPosition;
   Map<String, int> _currentReading = const <String, int>{};
-  List<WiFiAccessPoint> _lastScan = const <WiFiAccessPoint>[];
   bool _isScanning = false;
   bool _isQuickMonitoring = false;
   Timer? _quickTimer;
-  static const Duration _fingerprintSnapCooldown = Duration(seconds: 10);
+  static const Duration _fingerprintSnapCooldown = Duration(seconds: 30);
   static const double _fingerprintFusionWeight = 0.65; // 65% huella, 35% inercial
+  static const double _maxFingerprintSnapDistanceMeters = 4.0; // evitar saltos >4m
   DateTime? _lastFingerprintSnapAt;
   bool _isAutoWifiScanning = false;
   static const double _autoScanStartMeters = 1.0;
   static const double _autoScanStopMeters = 1.3;
   bool _showWalkTrail = true;
   bool _showFingerprintMarkers = true;
-  bool _hasArrived = false;
 
   // Dataset management
-  List<_DatasetInfo> _datasets = const <_DatasetInfo>[];
-  String _selectedDatasetKey = 'memory';
-  static const String _memoryKey = 'memory';
-  static const String _assetDatasetKey = 'asset:fingerprints';
-  static const String _assetDatasetName = 'fingerprints.json';
-  static const String _assetDatasetPath = 'assets/fingerprints.json';
+  List<DatasetInfo> _datasets = const <DatasetInfo>[];
+  String _selectedDatasetKey = kMemoryDatasetKey;
   List<FingerprintSample> _activeSamples = const <FingerprintSample>[];
 
   // Arrow positioning and animation
@@ -250,14 +216,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   late MapGridConverter _gridConverter;
   bool _gridConverterReady = false;
   LatLng? _arrowStartPosition;
-  List<ArrowState> _arrowPath = [];
+  final List<ArrowState> _arrowPath = [];
   Timer? _arrowUpdateTimer;
 
   // For text boxes
   int _stepCount = 0;
-  int _stepCountOffset = 0;
   double _distanceMeters = 0.0;
-  double _distanceOffsetMeters = 0.0;
   bool _navigationMode = false; // true when sensors are running
 
   // Map initialization context
@@ -274,19 +238,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   // POI search
   String _poiSearchQuery = '';
   bool _showPoiSearch = false;
-  static const Map<String, IconData> _poiIconOptions = {
-    'info': Icons.info,
-    'flag': Icons.flag,
-    'home': Icons.home,
-    'star': Icons.star,
-    'medical': Icons.local_hospital,
-    'school': Icons.school,
-    'place': Icons.place,
-    'stairs': Icons.stairs,
-    'extinguisher': Icons.local_fire_department,
-    'power': Icons.electrical_services,
-    'room': Icons.meeting_room,
-  };
   AnimationController? _poiPulseController;
   Animation<double>? _poiPulseAnimation;
 
@@ -298,13 +249,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     _activeSamples = List<FingerprintSample>.from(_fingerprintRepository.samples);
     _initializeMapComponents();
     unawaited(_loadDatasets());
-  }
-
-  void _onFingerprintRepoChanged() {
-    if (!mounted) return;
-    setState(() {
-      _activeSamples = List<FingerprintSample>.from(_fingerprintRepository.samples);
-    });
   }
 
   // Progressive initialization with error handling
@@ -348,31 +292,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
     if (mounted) {
       setState(() {}); // Trigger rebuild with initialization results
-    }
-  }
-
-  /// Apply the current obstacle set over the grid to make cells non-walkable.
-  void _applyObstaclesToGrid(Set<Point<int>> source) {
-    if (source.isEmpty || grid.isEmpty) return;
-
-    for (final obstacle in source) {
-      if (obstacle.x >= 0 &&
-          obstacle.x < grid.length &&
-          obstacle.y >= 0 &&
-          obstacle.y < grid[0].length) {
-        grid[obstacle.x][obstacle.y].walkable = false;
-      }
-    }
-  }
-
-  /// Ensure obstacles are loaded and painted on the grid before routing.
-  Future<void> _ensureObstaclesReady() async {
-    if (obstacles.isEmpty && !_initContext.obstaclesLoaded) {
-      await loadObstacles();
-    } else {
-      _applyObstaclesToGrid(
-        _inflatedObstacles.isNotEmpty ? _inflatedObstacles : obstacles,
-      );
     }
   }
 
@@ -427,34 +346,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
   }
 
-  // Fallback obstacle loader to keep app stable if repo is missing.
-  Future<void> loadObstacles() async {
-    try {
-      final loaded = await _obstaclesRepo.loadFromAssetOnly();
-      final inflated = _inflateObstacles(loaded, radius: 2);
-      obstacles = loaded;
-      _inflatedObstacles = inflated;
-      _applyObstaclesToGrid(inflated.isNotEmpty ? inflated : obstacles);
-      _initContext.obstaclesLoaded = true;
-      if (mounted) setState(() {});
-    } catch (e) {
-      debugPrint('Error loading obstacles: $e');
-    }
-  }
-
-  Set<Point<int>> _inflateObstacles(Set<Point<int>> base, {int radius = 1}) {
-    if (radius <= 0) return base;
-    final expanded = <Point<int>>{...base};
-    for (final obs in base) {
-      for (int dx = -radius; dx <= radius; dx++) {
-        for (int dy = -radius; dy <= radius; dy++) {
-          expanded.add(Point<int>(obs.x + dx, obs.y + dy));
-        }
-      }
-    }
-    return expanded;
-  }
-
   Future<void> _initializeObstacles() async {
     try {
       await loadObstacles();
@@ -465,29 +356,53 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
   }
 
-  Future<void> _initializePOIs() async {
+  void _addObstacleAtLatLng(LatLng latLng) {
+    if (!_initContext.gridInitialized || grid.isEmpty) {
+      _showUserMessage('La grilla no está lista', Colors.orange);
+      return;
+    }
+
     try {
-      // Check if POI asset exists before loading
-      if (!await _validatePOIAsset()) {
-        _initContext.addError('POI asset validation failed');
-        pointsOfInterest = [];
+      final cell = latLngToGrid(latLng);
+      if (!_isCellWithinGrid(cell)) {
+        _showUserMessage('Punto fuera del mapa', Colors.red);
         return;
       }
 
-      await loadPOIsFromJson();
+      setState(() {
+        // Bloquea la celda y sus alrededores inmediatos (3x3) para un obstáculo más grande.
+        for (int dx = -1; dx <= 1; dx++) {
+          for (int dy = -1; dy <= 1; dy++) {
+            final neighbor = Point<int>(cell.x + dx, cell.y + dy);
+            if (_isCellWithinGrid(neighbor)) {
+              _userObstacles.add(neighbor);
+            }
+          }
+        }
 
-      // Validate loaded POIs
-      if (pointsOfInterest.isNotEmpty) {
-        pointsOfInterest =
-            pointsOfInterest.where((poi) => _validatePOIData(poi)).toList();
-        debugPrint('Validated ${pointsOfInterest.length} POIs');
+        obstacles = {..._baseObstacles, ..._userObstacles};
+        _inflatedUserObstacles = _inflateObstacles(_userObstacles, radius: 2);
+        _inflatedObstacles = _inflateObstacles(obstacles, radius: 2);
+        _applyObstaclesToGrid(
+          _inflatedObstacles.isNotEmpty ? _inflatedObstacles : obstacles,
+        );
+      });
+
+      if (startPoint != null && goalPoint != null && !_isCalculatingRoute) {
+        // Tratar este cálculo como una recalculación a causa de obstáculos
+        _isRecalculationPending = true;
+        if (_primaryRoute.isEmpty && path.isNotEmpty) {
+          _primaryRoute = List<LatLng>.from(path);
+        }
+        _recalculatedRoute = [];
+        path = [];
+        unawaited(calculatePath());
       }
 
-      _initContext.poisLoaded = true;
+      _showUserMessage('Obstáculo agregado', Colors.blueGrey);
     } catch (e) {
-      _initContext.addError('POIs loading failed: $e');
-      pointsOfInterest = [];
-      // Continue without POIs - not critical
+      debugPrint('Error agregando obstáculo: $e');
+      _showUserMessage('No se pudo agregar el obstáculo', Colors.red);
     }
   }
 
@@ -625,16 +540,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
   }
 
-  Future<bool> _validatePOIAsset() async {
-    try {
-      await rootBundle.loadString('assets/pois.json');
-      return true;
-    } catch (e) {
-      debugPrint('POI asset validation failed: $e');
-      return false;
-    }
-  }
-
   bool _validatePOIData(POI poi) {
     try {
       // Ensure grid is initialized before validating POI coordinates
@@ -674,23 +579,8 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
   }
 
-  // Placeholder POI loader to keep flow intact even if asset loading is missing.
-  Future<void> loadPOIsFromJson() async {
-    try {
-      _initContext.poisLoaded = true;
-      if (mounted) setState(() {});
-    } catch (e) {
-      debugPrint('POIs loading failed: $e');
-    }
-  }
-
-  Future<void> _saveUserPOIs() async {
-    // Persistence is optional; keep placeholder to avoid runtime errors.
-    debugPrint('Save user POIs (placeholder): ${_userPOIs.length} items');
-  }
-
   IconData _iconForPOI(POI poi) {
-    return _poiIconOptions[poi.iconKey] ?? Icons.place;
+    return kPoiIconOptions[poi.iconKey] ?? Icons.place;
   }
 
   void _ensureArrowInitialized({double? initialHeadingDeg}) {
@@ -701,16 +591,23 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         (startBounds.longitude + endBounds.longitude) / 2,
       );
       _arrowStartPosition ??= startPoint ?? fallbackCenter;
-      final baseState = ArrowState.fromPosition(
+
+      // Only create a base arrow state if we don't have one yet to avoid jumps
+      _currentArrowState ??= ArrowState.fromPosition(
         PositionState.zero().copyWith(accuracy: 1.0),
         _arrowStartPosition!,
         customRotation: initialHeadingDeg ?? 0,
         scale: 1.0,
         speed: 0.0,
       );
-      _currentArrowState = baseState;
-      _currentPosition = _arrowStartPosition;
-      _deviceAngle = (initialHeadingDeg ?? 0) * pi / 180;
+
+      // Preserve user position if already tracking; only set if null
+      _currentPosition ??= _arrowStartPosition;
+
+      // Keep heading updated without moving the position
+      if (initialHeadingDeg != null) {
+        _deviceAngle = initialHeadingDeg * pi / 180;
+      }
     } catch (e) {
       debugPrint('Error initializing arrow: $e');
     }
@@ -770,12 +667,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
                     decoration: const InputDecoration(labelText: 'Descripcion'),
                   ),
                   const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    value: iconKey,
-                    decoration: const InputDecoration(labelText: 'Icono'),
-                    items:
-                        _poiIconOptions.entries
-                            .map(
+      DropdownButtonFormField<String>(
+        initialValue: iconKey,
+        decoration: const InputDecoration(labelText: 'Icono'),
+        items:
+            kPoiIconOptions.entries
+                .map(
                               (entry) => DropdownMenuItem<String>(
                                 value: entry.key,
                                 child: Row(
@@ -885,10 +782,36 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       double? matchedDistance;
 
       if (result != null) {
-        final posMeters = result.best.position;
+        // Usar siempre el mejor (menor distancia kNN)
+        final best = result.best;
+        final posMeters = best.position;
         final clampedMeters = _clampMetersToMap(posMeters);
         matchedLatLng = _fingerprintToLatLng(clampedMeters);
         matchedDistance = result.distance;
+
+        // Validar que también es la huella más cercana al IMU en metros y <=4m
+        if (_currentPosition != null) {
+          final distanceCalc = Distance();
+          double? nearestMeters;
+          FingerprintSample? nearestSample;
+          for (final sample in _fingerprintRepository.samples) {
+            final sampleLatLng = _fingerprintToLatLng(sample.position);
+            final d = distanceCalc.as(
+              LengthUnit.Meter,
+              _currentPosition!,
+              sampleLatLng,
+            );
+            if (nearestMeters == null || d < nearestMeters) {
+              nearestMeters = d;
+              nearestSample = sample;
+            }
+          }
+          if (nearestSample == null ||
+              !identical(nearestSample, best) ||
+              (nearestMeters != null && nearestMeters > _maxFingerprintSnapDistanceMeters)) {
+            return; // no reposicionar si no es la más cercana o está >4m
+          }
+        }
       }
 
       setState(() {
@@ -896,15 +819,15 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
         _knnDistance = matchedDistance;
       });
 
-      if (matchedLatLng != null && matchedDistance != null) {
-        _snapSensorsToFingerprint(matchedLatLng, matchedDistance);
+      // Reposiciona siempre que haya coincidencia, sin umbral kNN para el snap
+      if (matchedLatLng != null) {
+        _snapSensorsToFingerprint(matchedLatLng, matchedDistance ?? 0.0);
       }
     } catch (e) {
       debugPrint('Error handling fingerprint match: $e');
     }
   }
 
-  
   void _snapSensorsToFingerprint(LatLng latlng, double distance) {
     if (!mounted) return;
 
@@ -916,28 +839,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       return;
     }
 
-    // Evitar saltos mayores a 3 m entre la posici?n IMU y la huella
-    if (_currentPosition != null) {
-      final delta = Distance().as(LengthUnit.Meter, _currentPosition!, fusedLatLng);
-      if (delta > 3.0) {
-        debugPrint('Snap cancelado: delta ${delta.toStringAsFixed(2)} m > 3 m');
-        return;
-      }
-    }
-
-    final alreadySnapped = _currentPosition != null &&
-        Distance().as(LengthUnit.Meter, _currentPosition!, fusedLatLng) < 0.05;
-    if (alreadySnapped) {
-      _lastFingerprintSnapAt = now;
-      return;
-    }
-
-    // Conservar los contadores de pasos/distancia antes de resetear sensores
-    final sensorState = _globalSensorManager?.sensorState;
-    if (sensorState != null) {
-      _stepCountOffset += sensorState.stepCount;
-      _distanceOffsetMeters += sensorState.totalDistance;
-    }
+    // Distancia a IMU ya validada antes del snap
 
     _globalSensorManager?.resetData();
     final headingDeg =
@@ -960,7 +862,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
     _lastFingerprintSnapAt = now;
     _showUserMessage(
-      'Posici?n fusionada con huella (kNN ${distance.toStringAsFixed(1)})',
+      'Posición fusionada con huella (kNN ${distance.toStringAsFixed(1)})',
       Colors.teal,
     );
   }
@@ -981,8 +883,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     return LatLng(clampedLat, clampedLng);
   }
 
-  bool _isKnnStartReady() { return _knnLatLng != null; }
-
   Future<void> _startRouteFromKnn() async {
     if (_navigationMode) return;
 
@@ -994,9 +894,11 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       // Ensure we start scanning/monitoring using internal methods
       await _startQuickMonitoring();
 
-      // Keep scanning until we get a kNN fix (sin importar distancia)
+      // Keep scanning until we get a kNN distance below threshold.
       while (mounted && !_navigationMode) {
-        if (_knnLatLng != null) {
+        if (_knnDistance != null &&
+            _knnDistance! < _kKnnOriginThreshold &&
+            _knnLatLng != null) {
           await _stopQuickMonitoring();
 
           setState(() {
@@ -1004,6 +906,9 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
             selectingStart = false;
             _currentPosition = _knnLatLng;
             path = [];
+            _primaryRoute = [];
+            _recalculatedRoute = [];
+            _isRecalculationPending = false;
             _lastDistanceToGoalMeters = null;
           });
 
@@ -1012,7 +917,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
               calculatePath();
             });
             _showUserMessage(
-              'Origen fijado desde huella cercana (sin umbral)',
+              'Origen fijado desde huella cercana (kNN < ${_kKnnOriginThreshold.toStringAsFixed(0)})',
               Colors.green,
             );
           } else {
@@ -1077,344 +982,70 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     if (_globalSensorManager == null) return;
 
     final sensorState = _globalSensorManager!.sensorState;
-    _stepCount = _stepCountOffset + sensorState.stepCount;
-    _distanceMeters = _distanceOffsetMeters + sensorState.totalDistance;
+    _stepCount = sensorState.stepCount;
+    _distanceMeters = sensorState.totalDistance;
   }
 
-  // ========== WiFi Fingerprinting Methods ==========
 
-  /// Perform a WiFi scan and update fingerprint matching
-  Future<void> _performWifiScan() async {
-    if (_isScanning) return;
-    if (!mounted) return;
 
-    setState(() => _isScanning = true);
-
-    try {
-      final canStart = await WiFiScan.instance.canStartScan(askPermissions: false);
-      if (canStart != CanStartScan.yes) {
-        debugPrint('Cannot start WiFi scan: ${canStart.name}');
-        if (mounted) setState(() => _isScanning = false);
-        return;
-      }
-
-      final canGet = await WiFiScan.instance.canGetScannedResults(askPermissions: false);
-      if (canGet != CanGetScannedResults.yes) {
-        debugPrint('Cannot get scan results: ${canGet.name}');
-        if (mounted) setState(() => _isScanning = false);
-        return;
-      }
-
-      await WiFiScan.instance.startScan();
-      await Future.delayed(const Duration(milliseconds: 300));
-      final aps = await WiFiScan.instance.getScannedResults();
-
-      if (!mounted) return;
-
-      _lastScan = aps;
-      final reading = <String, int>{};
-      for (final ap in aps) {
-        if (ap.bssid.isNotEmpty) {
-          reading[ap.bssid] = ap.level;
-        }
-      }
-
-      _currentReading = reading;
-
-      // Match against fingerprints
-      if (_fingerprintRepository.samples.isNotEmpty && reading.isNotEmpty) {
-        final result = _matcher.match(reading, _fingerprintRepository.samples);
-        _matcherResult = result;
-
-        if (result != null) {
-          final bestPos = result.best.position;
-          _estimatedPosition = _fingerprintToLatLng(bestPos);
-          _knnLatLng = _estimatedPosition;
-          _knnDistance = result.distance;
-
-          // Notify callback if method exists
-          _onFingerprintMatchUpdated(result);
-        }
-      }
-
-      setState(() => _isScanning = false);
-    } catch (e) {
-      debugPrint('WiFi scan error: $e');
-      if (mounted) setState(() => _isScanning = false);
-    }
-  }
-
-  /// Start or trigger quick monitoring (called by parent contexts like route start)
-  Future<void> _startQuickMonitoring() async {
-    if (!mounted) return;
-
-    if (!_isQuickMonitoring) {
-      await _performWifiScan();
-      _toggleQuickMonitoring();
-    } else {
-      if (!_isScanning) {
-        await _performWifiScan();
-      }
-    }
-  }
-
-  /// Stop quick monitoring
-  Future<void> _stopQuickMonitoring() async {
-    if (!mounted) return;
-    if (_isQuickMonitoring) {
-      _toggleQuickMonitoring();
-    }
-  }
-
-  /// Toggle quick monitoring on/off
-  void _toggleQuickMonitoring() {
-    if (!mounted) return;
-
-    if (_isQuickMonitoring) {
-      _quickTimer?.cancel();
-      setState(() {
-        _isQuickMonitoring = false;
-      });
-      debugPrint('Quick WiFi monitoring stopped');
-      return;
-    }
-
-    setState(() {
-      _isQuickMonitoring = true;
-    });
-
-    _quickTimer?.cancel();
-    unawaited(_performWifiScan());
-    _quickTimer = Timer.periodic(const Duration(milliseconds: 500), (_) async {
-      if (!_isQuickMonitoring || _isScanning) return;
-      await _performWifiScan();
-    });
-
-    debugPrint('Quick WiFi monitoring started');
-  }
-
-  /// Auto scan WiFi when near fingerprint samples
-  Future<void> _maybeAutoScanNearFingerprints(LatLng position) async {
-    final dist = _nearestFingerprintDistanceMeters(position);
-    if (dist == null) return;
-
-    try {
-      if (!_isAutoWifiScanning && dist <= _autoScanStartMeters) {
-        _isAutoWifiScanning = true;
-        await _startQuickMonitoring();
-        debugPrint('Auto WiFi scan START (dist=${dist.toStringAsFixed(2)} m)');
-      } else if (_isAutoWifiScanning && dist > _autoScanStopMeters) {
-        await _stopQuickMonitoring();
-        _isAutoWifiScanning = false;
-        debugPrint('Auto WiFi scan STOP (dist=${dist.toStringAsFixed(2)} m)');
-      }
-    } catch (e) {
-      debugPrint('Auto WiFi scan toggle failed: $e');
-    }
-  }
-
-  /// Calculate distance to nearest fingerprint sample
-  double? _nearestFingerprintDistanceMeters(LatLng position) {
-    try {
-      if (_fingerprintRepository.samples.isEmpty) return null;
-      final distanceCalc = Distance();
-      double? minDist;
-      for (final sample in _fingerprintRepository.samples) {
-        final sampleLatLng = _fingerprintToLatLng(sample.position);
-        final d = distanceCalc.as(LengthUnit.Meter, position, sampleLatLng);
-        if (minDist == null || d < minDist) {
-          minDist = d;
-        }
-      }
-      return minDist;
-    } catch (e) {
-      debugPrint('Error computing nearest fingerprint distance: $e');
-      return null;
-    }
-  }
-
-  // ========== End WiFi Fingerprinting Methods ==========
-
-  // ========== Dataset Management Methods ==========
-
-  /// Load available fingerprint datasets from device storage
-  Future<void> _loadDatasets() async {
-    try {
-      final entries = <_DatasetInfo>[];
-      final embedded = await _loadEmbeddedDataset();
-      if (embedded != null) {
-        entries.add(embedded);
-      }
-
-      final directory = await getApplicationDocumentsDirectory();
-      if (await directory.exists()) {
-        await for (final entity in directory.list()) {
-          if (entity is! File) continue;
-          if (!entity.path.toLowerCase().endsWith('.json')) continue;
-          final info = await _parseDataset(entity);
-          if (info != null) {
-            entries.add(info);
-          }
-        }
-      }
-      entries.sort((a, b) {
-        final aTime = a.generatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
-        final bTime = b.generatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
-        return bTime.compareTo(aTime);
-      });
-      if (!mounted) return;
-      setState(() {
-        _datasets = entries;
-      });
-      final selectedExists =
-          _selectedDatasetKey == _memoryKey ||
-          entries.any((element) => element.key == _selectedDatasetKey);
-      if (!selectedExists) {
-        _onDatasetSelected(_memoryKey);
-      } else if (_selectedDatasetKey == _memoryKey &&
-          _fingerprintRepository.samples.isEmpty &&
-          entries.isNotEmpty) {
-        _onDatasetSelected(entries.first.key);
-      }
-    } catch (error) {
-      debugPrint('No se pudieron cargar datasets guardados: $error');
-    }
-  }
-
-  /// Parse a dataset file and extract fingerprint samples
-  Future<_DatasetInfo?> _parseDataset(File file) async {
-    try {
-      final raw = await file.readAsString();
-      final data = jsonDecode(raw);
-      if (data is! Map) return null;
-      final name = file.path.split(Platform.pathSeparator).last;
-      return _datasetFromMap(data, key: file.path, name: name);
-    } catch (e) {
-      debugPrint('Error parsing dataset: $e');
-      return null;
-    }
-  }
-
-  /// Load the bundled fingerprint dataset from assets/fingerprints.json
-  Future<_DatasetInfo?> _loadEmbeddedDataset() async {
-    try {
-      final raw = await rootBundle.loadString(_assetDatasetPath);
-      final data = jsonDecode(raw);
-      if (data is! Map) return null;
-      return _datasetFromMap(
-        data,
-        key: _assetDatasetKey,
-        name: _assetDatasetName,
-      );
-    } catch (e) {
-      debugPrint('No se pudo cargar dataset embebido: $e');
-      return null;
-    }
-  }
-
-  _DatasetInfo? _datasetFromMap(
-    Map<dynamic, dynamic> data, {
-    required String key,
-    required String name,
-  }) {
-    final samplesRaw = data['samples'];
-    if (samplesRaw is! List) return null;
-
-    final samples = <FingerprintSample>[];
-    for (final item in samplesRaw) {
-      if (item is Map<String, dynamic>) {
-        samples.add(FingerprintSample.fromJson(item));
-      } else if (item is Map) {
-        samples.add(
-          FingerprintSample.fromJson(
-            item.map((key, value) => MapEntry(key.toString(), value)),
-          ),
-        );
-      }
-    }
-
-    final area = data['areaMeters'];
-    double? width;
-    double? height;
-    if (area is Map) {
-      width = (area['width'] as num?)?.toDouble();
-      height = (area['height'] as num?)?.toDouble();
-    }
-
-    final generatedAtRaw = data['generatedAt'];
-    DateTime? generatedAt;
-    if (generatedAtRaw is String) {
-      generatedAt = DateTime.tryParse(generatedAtRaw);
-    }
-
-    return _DatasetInfo(
-      key: key,
-      name: name,
-      samples: samples,
-      generatedAt: generatedAt,
-      width: width,
-      height: height,
-    );
-  }
-
-  /// Switch to a different fingerprint dataset
-  void _onDatasetSelected(String key) {
-    if (key == _selectedDatasetKey && key != _memoryKey) {
-      return;
-    }
-
-    List<FingerprintSample> samples;
-    String status;
-
-    if (key == _memoryKey) {
-      samples = List<FingerprintSample>.from(_fingerprintRepository.samples);
-      status = 'Usando huellas en memoria (${samples.length}).';
-    } else {
-      _DatasetInfo dataset;
-      try {
-        dataset = _datasets.firstWhere((element) => element.key == key);
-      } catch (_) {
-        return;
-      }
-      samples = dataset.samples;
-      status = 'Dataset ${dataset.name} cargado (${samples.length} huellas).';
-    }
-
-    // Match with current WiFi reading if available
-    final match =
-        samples.isEmpty ? null : _matcher.match(_currentReading, samples);
-
-    // Update repository so samples are visible on map
-    _fingerprintRepository.replaceAll(samples);
-
-    setState(() {
-      _selectedDatasetKey = key;
-      _activeSamples = samples;
-      _matcherResult = match;
-      _estimatedPosition = match?.best.position;
-      _selectedFingerprintSample = match?.best;
-      if (match != null) {
-        _knnLatLng = _fingerprintToLatLng(match.best.position);
-        _knnDistance = match.distance;
-      }
-    });
-
-    debugPrint(status);
-    _showUserMessage(status, Colors.blue);
-  }
-
-  // ========== End Dataset Management Methods ==========
 
   bool _trimRouteIfAdvancing(LatLng userPosition) {
-    // Mantener la ruta completa visible (no recortar)
-    final distanceCalc = Distance();
-    if (goalPoint != null) {
-      _lastDistanceToGoalMeters =
-          distanceCalc.as(LengthUnit.Meter, userPosition, goalPoint!);
-    } else {
+    if (goalPoint == null || path.length < 2) {
       _lastDistanceToGoalMeters = null;
+      return false;
     }
-    return false;
+
+    try {
+      final distanceCalc = Distance();
+      final distanceToGoal = distanceCalc.as(
+        LengthUnit.Meter,
+        userPosition,
+        goalPoint!,
+      );
+
+      final bool movingTowardGoal =
+          _lastDistanceToGoalMeters == null ||
+          distanceToGoal <=
+              _lastDistanceToGoalMeters! + _routeDirectionToleranceMeters;
+
+      _lastDistanceToGoalMeters = distanceToGoal;
+
+      if (!movingTowardGoal) {
+        return false;
+      }
+
+      int closestIndex = 0;
+      double closestDistance = double.infinity;
+
+      for (int i = 0; i < path.length; i++) {
+        final double d = distanceCalc.as(
+          LengthUnit.Meter,
+          userPosition,
+          path[i],
+        );
+
+        if (d < closestDistance) {
+          closestDistance = d;
+          closestIndex = i;
+        }
+      }
+
+      if (closestIndex == 0 || closestDistance > _routeSnapDistanceMeters) {
+        return false;
+      }
+
+      final int newStartIndex = max(closestIndex - 1, 1);
+
+      if (newStartIndex >= path.length) {
+        return false;
+      }
+
+      path = path.sublist(newStartIndex);
+      return true;
+    } catch (e) {
+      debugPrint('Error trimming route: $e');
+      return false;
+    }
   }
 
   // Update arrow position based on global sensor data
@@ -1455,8 +1086,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
 
       final adjustedHeadingDeg =
           _globalSensorManager?.adjustedHeading ?? adjustedState.angle;
-      final headingForLog = adjustedHeadingDeg;
-      final accuracyForLog = adjustedState.accuracy;
       var arrowState = ArrowState.fromPosition(
         adjustedState,
         axisClamp.position,
@@ -1514,7 +1143,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       }
 
       // Trim the already-walked part of the route when moving toward the goal
-      _trimRouteIfAdvancing(arrowState.position);
+      final routeTrimmed = _trimRouteIfAdvancing(arrowState.position);
+      if (routeTrimmed) {
+        debugPrint(
+          'Route trimmed while advancing; remaining points: ${path.length}',
+        );
+      }
 
       // Trigger auto WiFi fingerprint scan when approaching known samples (only in navigation mode)
       if (_navigationMode) {
@@ -1535,31 +1169,32 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
           visitedCells.add(visitedCell);
         }
       });
-      _collectImuMeterSample(arrowState.position);
 
       // Verificar si el usuario se ha desviado de la ruta y recalcular si es necesario
       if (_navigationMode && goalPoint != null) {
         if (_checkArrival(arrowState.position)) {
           return;
         }
+        _maybeRecalculateOffRoute(arrowState.position);
       }
     } catch (e) {
       debugPrint('Error updating arrow position: $e');
     }
   }
 
-  // Verificar si el usuario se ha desviado de la ruta y recalcular automï¿½ticamente
+  // Verificar si el usuario se ha desviado de la ruta y recalcular automáticamente
   bool _checkArrival(LatLng position) {
     if (goalPoint == null) return false;
-    if (_hasArrived) return false;
 
     final distance = Distance().as(LengthUnit.Meter, position, goalPoint!);
     if (distance <= _arrivalThresholdMeters) {
       setState(() {
-        // Mantener el punto de fin y la ruta dibujada; solo marcar llegada
+        path = [];
+        _primaryRoute = [];
+        _recalculatedRoute = [];
+        goalPoint = null;
         selectingStart = true;
         _lastDistanceToGoalMeters = null;
-        _hasArrived = true;
       });
       _showUserMessage('Has llegado a tu destino', Colors.green);
       return true;
@@ -1588,7 +1223,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       return;
     }
 
-    // Calcular la distancia mï¿½s cercana del usuario a la ruta
+    // Calcular la distancia más cercana del usuario a la ruta
     final distanceCalc = Distance();
     double? minDist;
 
@@ -1604,43 +1239,50 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       }
     }
 
-    // Si el usuario se alejï¿½ mï¿½s de 2 metros de la ruta azul, recalcular
+    // Si el usuario se alejó más de 2 metros de la ruta azul, recalcular
     if (minDist != null && minDist > _offRouteThresholdMeters) {
       _lastOffRouteRecalcAt = now;
       debugPrint(
-        '?? Usuario desviado ${minDist.toStringAsFixed(2)}m de la ruta - Recalculando desde posiciï¿½n actual',
+        '🔄 Usuario desviado ${minDist.toStringAsFixed(2)}m de la ruta - Recalculando desde posición actual',
       );
       _recalculateRouteFromUser(userPosition, distance: minDist);
     }
   }
 
-  // Recalcular la ruta desde la posiciï¿½n actual del usuario
+  // Recalcular la ruta desde la posición actual del usuario
   void _recalculateRouteFromUser(LatLng userPosition, {required double distance}) {
-    debugPrint('?? INICIANDO RECALCULACIï¿½N DE RUTA');
-    debugPrint('   Posiciï¿½n usuario: ${userPosition.latitude}, ${userPosition.longitude}');
-    debugPrint('   Distancia de desvï¿½o: ${distance.toStringAsFixed(2)}m');
+    debugPrint('🔄 INICIANDO RECALCULACIÓN DE RUTA');
+    debugPrint('   Posición usuario: ${userPosition.latitude}, ${userPosition.longitude}');
+    debugPrint('   Distancia de desvío: ${distance.toStringAsFixed(2)}m');
 
     final snapped = _nearestWalkableLatLng(userPosition);
     final newStart = snapped ?? userPosition;
 
-    debugPrint('   Nueva posiciï¿½n inicio: ${newStart.latitude}, ${newStart.longitude}');
+    debugPrint('   Nueva posición inicio: ${newStart.latitude}, ${newStart.longitude}');
 
     if (snapped == null) {
       _showUserMessage(
-        'No hay celda libre cercana; se usarï¿½ posiciï¿½n actual.',
+        'No hay celda libre cercana; se usará posición actual.',
         Colors.orange,
       );
     }
 
     setState(() {
-      // Actualizar SOLO el punto de inicio (punto verde) sin modificar la posiciï¿½n actual del usuario
+      _isRecalculationPending = true;
+      final previousRoute =
+          path.isNotEmpty ? List<LatLng>.from(path) : <LatLng>[];
+      if (_primaryRoute.isEmpty && previousRoute.isNotEmpty) {
+        _primaryRoute = previousRoute;
+      }
+      _recalculatedRoute = [];
+      // Actualizar SOLO el punto de inicio sin modificar la posición actual del usuario
       startPoint = newStart;
       selectingStart = false;
 
       // NO modificar _currentPosition, _arrowStartPosition, ni _currentArrowState
-      // El usuario debe continuar desde donde estï¿½, solo se actualiza el punto verde de inicio de la ruta
+      // El usuario debe continuar desde donde está, solo se actualiza el punto de inicio de la ruta
 
-
+      // Limpiar la ruta para forzar recalculación
       path = [];
     });
 
@@ -1651,888 +1293,19 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       Colors.orange,
     );
 
-    debugPrint('? RECALCULACIï¿½N COMPLETADA');
-    debugPrint('   Nuevo startPoint (verde): ${newStart.latitude}, ${newStart.longitude}');
-    debugPrint('   Posiciï¿½n actual del usuario (NO modificada): ${_currentPosition?.latitude}, ${_currentPosition?.longitude}');
+    debugPrint('✅ RECALCULACIÓN COMPLETADA');
+    debugPrint('   Nuevo startPoint: ${newStart.latitude}, ${newStart.longitude}');
+    debugPrint('   Posición actual del usuario (NO modificada): ${_currentPosition?.latitude}, ${_currentPosition?.longitude}');
     debugPrint('   goalPoint (rojo): ${goalPoint?.latitude}, ${goalPoint?.longitude}');
   }
 
   @override
   Widget build(BuildContext context) {
-    final mediaQuery = MediaQuery.of(context);
-    final double topInset = mediaQuery.padding.top;
-
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: Colors.blue.shade700,
-        foregroundColor: Colors.white,
-        toolbarHeight: 56,
-        titleSpacing: 12,
-        title: const Text(
-          'Mapa',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
-        actions: [
-          IconButton(
-            tooltip: _showPoiSearch ? 'Ocultar POIs' : 'Buscar destino',
-            icon: Icon(_showPoiSearch ? Icons.close : Icons.search, size: 22),
-            onPressed: () {
-              setState(() {
-                _showPoiSearch = !_showPoiSearch;
-              });
-            },
-          ),
-        ],
-      ),
-      body: Stack(
-          children: [
-            Positioned.fill(
-              child: RepaintBoundary(child: _buildSafeFlutterMap()),
-            ),
-
-            // Top info bar - Status information
-            Positioned(
-              top: topInset + 12,
-              left: 12,
-              right: 12,
-              child: _buildTopStatBar(),
-            ),
-
-            // POI Search panel - Top right corner
-            if (_showPoiSearch)
-              Positioned(
-                top: topInset + 70,
-                right: 8,
-                child: Container(
-                  width: 220,
-                  constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.5),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.95),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.1),
-                        blurRadius: 8,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Search header
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: Colors.blue.shade600,
-                          borderRadius: const BorderRadius.only(
-                            topLeft: Radius.circular(12),
-                            topRight: Radius.circular(12),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.search, color: Colors.white, size: 16),
-                            const SizedBox(width: 6),
-                            const Text(
-                              'Destinos',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const Spacer(),
-                            InkWell(
-                              onTap: () {
-                                setState(() {
-                                  _showPoiSearch = false;
-                                  _poiSearchQuery = '';
-                                });
-                              },
-                              child: const Icon(Icons.close, color: Colors.white, size: 16),
-                            ),
-                          ],
-                        ),
-                      ),
-                      // Search field
-                      Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: TextField(
-                          decoration: InputDecoration(
-                            hintText: 'Buscar...',
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              borderSide: BorderSide(color: Colors.grey.shade300),
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                            hintStyle: TextStyle(fontSize: 12, color: Colors.grey.shade400),
-                            isDense: true,
-                          ),
-                          style: const TextStyle(fontSize: 12),
-                          onChanged: (value) {
-                            setState(() {
-                              _poiSearchQuery = value.toLowerCase();
-                            });
-                          },
-                        ),
-                      ),
-                      // POI list
-                      Flexible(
-                        child: _buildPOIList(),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-          // Route status and quick summary
-          Positioned(
-            top: topInset + 56,
-            left: 12,
-            child: _buildRouteStatusCard(),
-          ),
-
-            // Control panel - Bottom left corner
-            Positioned(
-              left: 8,
-              bottom: 70,
-              child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Sensor start/stop button
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.08),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: IconButton(
-                    onPressed: () {
-                      if (_globalSensorManager == null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Sensores no disponibles')),
-                        );
-                        return;
-                      }
-
-                      if (_globalSensorManager!.isRunning) {
-                        _globalSensorManager!.stopSensors();
-                        if (_isAutoWifiScanning) {
-                          unawaited(_stopQuickMonitoring());
-                          _isAutoWifiScanning = false;
-                        }
-                        setState(() {
-                          _currentArrowState = null;
-                          _arrowPath.clear();
-                          _arrowStartPosition = null;
-                          _lastDistanceToGoalMeters = null;
-                          _currentPosition = null;
-                          visitedCells.clear();
-                          _rawTrail.clear();
-                          _navigationMode = false;
-                        });
-                      } else {
-                      _globalSensorManager!.startSensors();
-                      // Reiniciar offsets al iniciar una nueva sesiÃ³n de navegaciÃ³n
-                      _stepCountOffset = 0;
-                      _distanceOffsetMeters = 0.0;
-                      final initialHeading = _globalSensorManager?.adjustedHeading ?? _globalSensorManager?.heading ?? 0.0;
-                      if (startPoint != null) {
-                        _arrowStartPosition = startPoint;
-                      } else {
-                          _arrowStartPosition = LatLng(
-                            (startBounds.latitude + endBounds.latitude) / 2,
-                            (startBounds.longitude + endBounds.longitude) / 2,
-                          );
-                      }
-                      _globalSensorManager!.resetData();
-                      _imuMeterSamples.clear();
-                      _imuSampleTimestamps.clear();
-                      setState(() {
-                        _currentArrowState = null;
-                        _arrowPath.clear();
-                        _lastDistanceToGoalMeters = null;
-                        _currentPosition = _arrowStartPosition;
-                          _walkTrail.clear();
-                          visitedCells.clear();
-                          _rawTrail.clear();
-                          _navigationMode = true;
-                          _ensureArrowInitialized(initialHeadingDeg: initialHeading);
-                        });
-                      }
-                    },
-                    icon: Icon(
-                      _globalSensorManager?.isRunning == true ? Icons.stop_circle : Icons.play_circle_filled,
-                      size: 28,
-                      color: _globalSensorManager?.isRunning == true ? Colors.red : Colors.green,
-                    ),
-                    tooltip: _globalSensorManager?.isRunning == true ? 'Detener sensores' : 'Iniciar sensores',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                // Nearest fingerprint info badge (above start/stop)
-                _buildNearestFingerprintBadge(),
-                const SizedBox(height: 8),
-                // Dataset selector button
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.08),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: IconButton(
-                    onPressed: () {
-                      showDialog(
-                        context: context,
-                        builder: (BuildContext context) {
-                          return AlertDialog(
-                            title: const Text('Seleccionar Dataset', style: TextStyle(fontSize: 16)),
-                            contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                            content: SizedBox(
-                              width: 280,
-                              child: ListView(
-                                shrinkWrap: true,
-                                children: [
-                                  // Memoria option
-                                  ListTile(
-                                    dense: true,
-                                    leading: Icon(
-                                      Icons.memory,
-                                      color: _selectedDatasetKey == _memoryKey ? Colors.orange : Colors.grey,
-                                      size: 20,
-                                    ),
-                                    title: Text(
-                                      'Memoria (${_fingerprintRepository.samples.length})',
-                                      style: const TextStyle(fontSize: 13),
-                                    ),
-                                    selected: _selectedDatasetKey == _memoryKey,
-                                    selectedTileColor: Colors.orange.withValues(alpha: 0.1),
-                                    onTap: () {
-                                      _onDatasetSelected(_memoryKey);
-                                      Navigator.pop(context);
-                                    },
-                                  ),
-                                  const Divider(height: 1),
-                                  // Dataset options
-                                  ..._datasets.map((dataset) {
-                                    final isSelected = _selectedDatasetKey == dataset.key;
-                                    return ListTile(
-                                      dense: true,
-                                      leading: Icon(
-                                        Icons.dataset,
-                                        color: isSelected ? Colors.blue : Colors.grey,
-                                        size: 20,
-                                      ),
-                                      title: Text(
-                                        dataset.displayName,
-                                        style: const TextStyle(fontSize: 13),
-                                      ),
-                                      selected: isSelected,
-                                      selectedTileColor: Colors.blue.withValues(alpha: 0.1),
-                                      onTap: () {
-                                        _onDatasetSelected(dataset.key);
-                                        Navigator.pop(context);
-                                      },
-                                    );
-                                  }),
-                                ],
-                              ),
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(context),
-                                child: const Text('Cerrar'),
-                              ),
-                            ],
-                          );
-                        },
-                      );
-                    },
-                    icon: Icon(
-                      Icons.dataset,
-                      size: 28,
-                      color: _selectedDatasetKey == _memoryKey ? Colors.orange : Colors.blue,
-                    ),
-                    tooltip: 'Seleccionar dataset de huellas',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                // Usar inicio/fin de ruta como inicio/fin PDR
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.08),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: IconButton(
-                    onPressed: () {
-                      _applyPdrStartEndFromRoute();
-                    },
-                    icon: const Icon(Icons.my_location, size: 22),
-                    tooltip: 'Usar inicio/fin de la ruta como inicio/fin PDR',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                // Save IMU route (puntos)
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.08),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: IconButton(
-                    onPressed: () {
-                      unawaited(_saveImuRouteFile());
-                    },
-                    icon: const Icon(Icons.save, size: 22),
-                    tooltip: 'Guardar ruta IMU (por puntos)',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                // Save real route (start/end -> sampling)
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.08),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: IconButton(
-                    onPressed: () {
-                      unawaited(_promptAndSaveRealRoute());
-                    },
-                    icon: const Icon(Icons.flag, size: 22),
-                    tooltip: 'Ingresar ruta real (inicio/fin) y guardar cada 1 m',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                // Save real route with 4 vertices (manual)
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.9),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.08),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: IconButton(
-                    onPressed: () {
-                      unawaited(_promptAndSaveRealRouteWithVertices());
-                    },
-                    icon: const Icon(Icons.timeline, size: 22),
-                    tooltip: 'Ruta real manual (4 vï¿½rtices) y guardar',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                const SizedBox(height: 10),
-                Tooltip(
-                  message: 'Usar huella como origen',
-                  child: OutlinedButton(
-                    onPressed: _navigationMode || _isSelectingKnnOrigin ? null : _startRouteFromKnn,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.teal.shade800,
-                      side: BorderSide(color: Colors.teal.shade200),
-                      padding: const EdgeInsets.all(10),
-                      minimumSize: const Size(44, 44),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    child: _isSelectingKnnOrigin
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.teal),
-                          )
-                        : const Icon(Icons.fingerprint, size: 18, color: Colors.teal),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Tooltip(
-                  message: _showFingerprintMarkers ? 'Ocultar huellas en mapa' : 'Mostrar huellas en mapa',
-                  child: OutlinedButton(
-                    onPressed: () {
-                      setState(() {
-                        _showFingerprintMarkers = !_showFingerprintMarkers;
-                      });
-                    },
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: Colors.blueGrey.shade200),
-                      padding: const EdgeInsets.all(10),
-                      minimumSize: const Size(44, 44),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    child: Icon(
-                      _showFingerprintMarkers ? Icons.visibility_off : Icons.visibility,
-                      size: 18,
-                      color: Colors.blueGrey.shade700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: Colors.blueAccent,
-        tooltip: 'Reiniciar vista',
-        child: const Icon(Icons.refresh),
-        onPressed: () {
-          setState(() {
-            startPoint = null;
-            goalPoint = null;
-            path = [];
-            _lastDistanceToGoalMeters = null;
-            _isAddingPOIMode = false;
-            _pendingPOIName = null;
-            _pendingPOIDescription = null;
-            selectingStart = true;
-            // Clear visited cells when refreshing the map
-            visitedCells.clear();
-            _walkTrail.clear();
-            _ensureArrowInitialized(
-              initialHeadingDeg:
-                  _globalSensorManager?.adjustedHeading ??
-                  _globalSensorManager?.heading ??
-                  0.0,
-            );
-          });
-        },
-      ),
-
-      bottomNavigationBar: BottomAppBar(
-        height: 60,
-        padding: EdgeInsets.zero,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            Expanded(
-              child: InkWell(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const HomeScreen()),
-                  );
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: const Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.analytics, size: 22),
-                      SizedBox(height: 2),
-                      Text('Anï¿½lisis', style: TextStyle(fontSize: 10)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: InkWell(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => FingerprintTrainingScreen(
-                        repository: _fingerprintRepository,
-                        widthMeters: _mapWidthMeters,
-                        heightMeters: _mapHeightMeters,
-                        imageAssetPath: kMapAssetPath,
-                      ),
-                    ),
-                  );
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: const Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.wifi, size: 22),
-                      SizedBox(height: 2),
-                      Text('WiFi', style: TextStyle(fontSize: 10)),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTopStatBar() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildInfoChip(
-            Icons.directions_walk,
-            '$_stepCount',
-            Colors.blue,
-          ),
-          const SizedBox(width: 8),
-          _buildInfoChip(
-            Icons.straighten,
-            '${_distanceMeters.toStringAsFixed(1)}m',
-            Colors.purple,
-          ),
-          const SizedBox(width: 8),
-          _buildInfoChip(
-            Icons.route,
-            path.isNotEmpty ? '${path.length}' : '-',
-            path.isNotEmpty ? Colors.green : Colors.grey,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInfoChip(
-    IconData icon,
-    String value,
-    Color color,
-  ) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 14, color: color),
-        const SizedBox(width: 4),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: color,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildRouteStatusCard() {
-    final bool hasStart = startPoint != null;
-    final bool hasGoal = goalPoint != null;
-    final bool hasRoute = path.isNotEmpty;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Inicio -> Destino
-          Icon(
-            hasStart ? Icons.flag : Icons.flag_outlined,
-            size: 14,
-            color: hasStart ? Colors.green : Colors.grey,
-          ),
-          const SizedBox(width: 3),
-          const Text('?', style: TextStyle(fontSize: 12, color: Colors.grey)),
-          const SizedBox(width: 3),
-          Icon(
-            hasGoal ? Icons.location_on : Icons.location_on_outlined,
-            size: 14,
-            color: hasGoal ? Colors.red : Colors.grey,
-          ),
-          const SizedBox(width: 8),
-
-          // Puntos de ruta
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            decoration: BoxDecoration(
-              color: hasRoute ? Colors.green.withValues(alpha: 0.1) : Colors.grey.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              hasRoute ? '${path.length}pts' : '-',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: hasRoute ? Colors.green.shade700 : Colors.grey.shade600,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-
-          // Pasos
-          Icon(Icons.directions_walk, size: 12, color: Colors.blue),
-          const SizedBox(width: 3),
-          Text(
-            '$_stepCount',
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(width: 8),
-
-          // Metros avanzados
-          Icon(Icons.straighten, size: 12, color: Colors.purple),
-          const SizedBox(width: 3),
-          Text(
-            '${_distanceMeters.toStringAsFixed(1)}m',
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(width: 8),
-
-          // KNN
-          Icon(Icons.wifi, size: 12, color: _knnDistance != null ? Colors.green : Colors.grey),
-          const SizedBox(width: 3),
-          Text(
-            _knnDistance != null ? _knnDistance!.toStringAsFixed(1) : 'N/A',
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPOIList() {
-    // Combine all POIs (from JSON and user-created)
-    final allPOIs = [...pointsOfInterest, ..._userPOIs];
-
-    // Filter POIs based on search query
-    final filteredPOIs = _poiSearchQuery.isEmpty
-        ? allPOIs
-        : allPOIs.where((poi) {
-            return poi.name.toLowerCase().contains(_poiSearchQuery) ||
-                   poi.description.toLowerCase().contains(_poiSearchQuery);
-          }).toList();
-
-    if (filteredPOIs.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: Text(
-          _poiSearchQuery.isEmpty ? 'No hay POIs disponibles' : 'No se encontraron POIs',
-          style: const TextStyle(fontSize: 12, color: Colors.grey),
-          textAlign: TextAlign.center,
-        ),
-      );
-    }
-
-    return ListView.builder(
-      shrinkWrap: true,
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      itemCount: filteredPOIs.length,
-      itemBuilder: (context, index) {
-        final poi = filteredPOIs[index];
-        final iconData = _poiIconOptions[poi.iconKey] ?? Icons.place;
-
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () {
-                // Convert POI cell to LatLng and set as goal
-                if (_gridConverterReady) {
-                  final poiLatLng = gridToLatLng(Node(row: poi.cell.x, col: poi.cell.y));
-                  setState(() {
-                    goalPoint = poiLatLng;
-                    _showPoiSearch = false;
-                    _poiSearchQuery = '';
-                  });
-
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Row(
-                        children: [
-                          const Icon(Icons.check_circle, color: Colors.white),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text('Destino: ${poi.name}')),
-                        ],
-                      ),
-                      duration: const Duration(seconds: 2),
-                      backgroundColor: Colors.green.shade600,
-                      behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                  );
-                }
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.grey.shade200),
-                ),
-                child: Row(
-                  children: [
-                    Icon(iconData, size: 18, color: Colors.blue.shade600),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        poi.name,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black87,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    Icon(
-                      Icons.chevron_right,
-                      size: 16,
-                      color: Colors.grey.shade400,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Point<int> latLngToGrid(LatLng point) {
-    if (!_gridConverterReady) {
-      throw StateError('Grid converter not ready');
-    }
-    final gridCoords = _gridConverter.latLngToGrid(point);
-    return Point(gridCoords['gridX']!.toInt(), gridCoords['gridY']!.toInt());
-  }
-
-  bool _isCellWithinGrid(Point<int> cell) {
-    return cell.x >= 0 && cell.x < numRows && cell.y >= 0 && cell.y < numCols;
-  }
-
-  LatLng gridToLatLng(Node node) {
-    if (!_gridConverterReady) {
-      throw StateError('Grid converter not ready');
-    }
-    return _gridConverter.gridCoordsToLatLng(node.row, node.col);
-  }
-
-  List<LatLng> getCellPolygon(int row, int col) {
-    if (!_gridConverterReady) {
-      return [];
-    }
-    return _gridConverter.getGridCellPolygon(row, col);
-  }
-
-  /// Busca la celda caminable mï¿½s cercana a la celda dada (incluida ella misma).
-  Point<int>? _findNearestWalkableCell(Point<int> cell, {int maxRadius = 8}) {
-    bool isWalkable(Point<int> c) {
-      if (!_isCellWithinGrid(c)) return false;
-      return grid[c.x][c.y].walkable;
-    }
-
-    if (isWalkable(cell)) return cell;
-
-    for (int r = 1; r <= maxRadius; r++) {
-      for (int dx = -r; dx <= r; dx++) {
-        for (int dy = -r; dy <= r; dy++) {
-          if (dx.abs() != r && dy.abs() != r) continue; // perï¿½metro
-          final candidate = Point<int>(cell.x + dx, cell.y + dy);
-          if (isWalkable(candidate)) {
-            return candidate;
-          }
-        }
-      }
-    }
-    return null;
-  }
-
-  /// Convierte un LatLng a la celda caminable mï¿½s cercana; retorna null si no hay.
-  LatLng? _nearestWalkableLatLng(LatLng pos) {
-    if (!_gridConverterReady) return pos;
-    try {
-      final cell = latLngToGrid(pos);
-      final nearest = _findNearestWalkableCell(cell);
-      if (nearest == null) return null;
-      return gridToLatLng(Node(row: nearest.x, col: nearest.y));
-    } catch (_) {
-      return pos;
-    }
-  }
-
-  /// Validate that none of the path nodes fall on obstacle cells.
-  bool _pathIntersectsObstacles(List<Node> nodePath) {
-    if (nodePath.isEmpty || grid.isEmpty) return false;
-
-    final obstacleSet =
-        _inflatedObstacles.isNotEmpty ? _inflatedObstacles : obstacles;
-    if (obstacleSet.isEmpty) return false;
-
-    for (final node in nodePath) {
-      if (node.row < 0 ||
-          node.row >= grid.length ||
-          node.col < 0 ||
-          node.col >= grid[0].length) {
-        return true;
-      }
-
-      if (!grid[node.row][node.col].walkable) return true;
-      if (obstacleSet.contains(Point<int>(node.row, node.col))) return true;
-    }
-
-    return false;
+    return _buildMapScaffold(context);
   }
 
   /// Permite avanzar por el eje no bloqueado y corrige las coordenadas del sensor
-  /// restando el avance en el eje que chocï¿½ o saliï¿½ de rango.
+  /// restando el avance en el eje que chocó o salió de rango.
   _AxisClampResult _applyAxisClamp(LatLng from, PositionState desiredState) {
     if (!_gridConverterReady || grid.isEmpty) {
       final fallbackStart = _arrowStartPosition ?? from;
@@ -2554,22 +1327,22 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     final fromCell = latLngToGrid(from);
     final desiredCell = latLngToGrid(desiredPos);
 
-    bool _isWalk(Point<int> c) =>
+    bool isWalk(Point<int> c) =>
         _isCellWithinGrid(c) && grid[c.x][c.y].walkable;
 
-    // Avance independiente por ejes; si un eje se bloquea, se mantiene la ï¿½ltima celda walkable en ese eje
+    // Avance independiente por ejes; si un eje se bloquea, se mantiene la última celda walkable en ese eje
     int reachableRow = fromCell.x;
     int reachableCol = fromCell.y;
     bool blockedRow = false;
     bool blockedCol = false;
 
-    int _sign(int v) => v == 0 ? 0 : (v > 0 ? 1 : -1);
+    int sign(int v) => v == 0 ? 0 : (v > 0 ? 1 : -1);
 
     final dRow = desiredCell.x - fromCell.x;
-    final stepRow = _sign(dRow);
+    final stepRow = sign(dRow);
     for (int i = 0; i < dRow.abs(); i++) {
       final candidate = Point<int>(reachableRow + stepRow, fromCell.y);
-      if (_isWalk(candidate)) {
+      if (isWalk(candidate)) {
         reachableRow += stepRow;
       } else {
         blockedRow = true;
@@ -2578,10 +1351,10 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
 
     final dCol = desiredCell.y - fromCell.y;
-    final stepCol = _sign(dCol);
+    final stepCol = sign(dCol);
     for (int i = 0; i < dCol.abs(); i++) {
       final candidate = Point<int>(fromCell.x, reachableCol + stepCol);
-      if (_isWalk(candidate)) {
+      if (isWalk(candidate)) {
         reachableCol += stepCol;
       } else {
         blockedCol = true;
@@ -2590,7 +1363,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     }
 
     var finalCell = Point<int>(reachableRow, reachableCol);
-    if (!_isWalk(finalCell)) {
+    if (!isWalk(finalCell)) {
       final nearest = _findNearestWalkableCell(finalCell, maxRadius: 4);
       finalCell = nearest ?? fromCell;
       blockedRow = blockedRow || finalCell.x != desiredCell.x;
@@ -2607,24 +1380,12 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       allowedY = finalCell.x * kCellSizeMeters;
     }
 
+    final adjustedState = desiredState.copyWith(x: allowedX, y: allowedY);
+    final deltaX = adjustedState.x - desiredState.x;
+    final deltaY = adjustedState.y - desiredState.y;
     final clampedLatLng = gridToLatLng(
       Node(row: finalCell.x, col: finalCell.y),
     );
-
-    final correctedAngle = _correctHeadingTowardsRoute(
-      desiredState.angle,
-      clampedLatLng,
-      blockedRow: blockedRow,
-      blockedCol: blockedCol,
-    );
-
-    final adjustedState = desiredState.copyWith(
-      x: allowedX,
-      y: allowedY,
-      angle: correctedAngle,
-    );
-    final deltaX = adjustedState.x - desiredState.x;
-    final deltaY = adjustedState.y - desiredState.y;
     return _AxisClampResult(
       position: clampedLatLng,
       adjustedState: adjustedState,
@@ -2635,1008 +1396,417 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
     );
   }
 
-  /// Simple BFS fallback path that respects non-walkable cells.
-  List<Node> _computeSafeFallbackPath(Point<int> start, Point<int> goal) {
-    if (!_isCellWithinGrid(start) ||
-        !_isCellWithinGrid(goal) ||
-        !grid[start.x][start.y].walkable ||
-        !grid[goal.x][goal.y].walkable) {
-      return [];
-    }
-
-    final visited = <Point<int>>{start};
-    final Map<Point<int>, Point<int>?> parent = {start: null};
-    final queue = Queue<Point<int>>()..add(start);
-    const dirs = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ];
-
-    while (queue.isNotEmpty) {
-      final current = queue.removeFirst();
-      if (current == goal) break;
-
-      for (final d in dirs) {
-        final next = Point<int>(current.x + d[0], current.y + d[1]);
-        if (!visited.contains(next) &&
-            _isCellWithinGrid(next) &&
-            grid[next.x][next.y].walkable) {
-          visited.add(next);
-          parent[next] = current;
-          queue.add(next);
-        }
-      }
-    }
-
-    if (!parent.containsKey(goal)) return [];
-
-    final pathCells = <Point<int>>[];
-    Point<int>? step = goal;
-    while (step != null) {
-      pathCells.add(step);
-      step = parent[step];
-    }
-
-    final ordered = pathCells.reversed.toList();
-    return ordered.map((p) => grid[p.x][p.y]).toList();
-  }
-
-  /// Calculate path between startPoint and goalPoint using current grid.
-  Future<void> calculatePath() async {
-    debugPrint('=== CALCULATE PATH STARTED ===');
-
-    if (startPoint == null || goalPoint == null) {
-      debugPrint('ERROR: Start or goal point is null');
-      return;
-    }
-
-    if (_isCalculatingRoute) {
-      debugPrint('Route calculation already in progress');
-      return;
-    }
-
-    if (!_initContext.gridInitialized) {
-      _showUserMessage('La grilla no est? lista todav?a', Colors.orange);
-      return;
-    }
-
-    setState(() {
-      _isCalculatingRoute = true;
-    });
-
-    try {
-      final startSnap = _nearestWalkableLatLng(startPoint!);
-      final goalSnap = _nearestWalkableLatLng(goalPoint!);
-
-      if (startSnap == null || goalSnap == null) {
-        _showUserMessage(
-          'No hay celdas libres cercanas para inicio/destino',
-          Colors.red,
+  /// Helper method for consistent user messaging
+  void _showUserMessage(String message, Color color) {
+    if (mounted) {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      if (messenger != null) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(message),
+            backgroundColor: color,
+            duration: const Duration(seconds: 2),
+          ),
         );
-        return;
-      }
-
-      startPoint = startSnap;
-      goalPoint = goalSnap;
-
-      final startCell = latLngToGrid(startSnap);
-      final goalCell = latLngToGrid(goalSnap);
-
-      if (startCell == goalCell) {
-        _showUserMessage(
-          'Selecciona un destino diferente al inicio',
-          Colors.orange,
-        );
-        return;
-      }
-
-      if (startCell.x < 0 ||
-          startCell.x >= grid.length ||
-          startCell.y < 0 ||
-          startCell.y >= grid[0].length ||
-          goalCell.x < 0 ||
-          goalCell.x >= grid.length ||
-          goalCell.y < 0 ||
-          goalCell.y >= grid[0].length) {
-        _showUserMessage('Puntos fuera de los l?mites del mapa', Colors.red);
-        return;
-      }
-
-      await _ensureObstaclesReady();
-
-      final startNode = grid[startCell.x][startCell.y];
-      final goalNode = grid[goalCell.x][goalCell.y];
-
-      if (!startNode.walkable || !goalNode.walkable) {
-        _showUserMessage(
-          'Punto de inicio o destino no es accesible',
-          Colors.orange,
-        );
-        return;
-      }
-
-      _showUserMessage('Calculando ruta...', Colors.blue);
-
-      var calculatedPath = await _executePathCalculation(
-        startNode,
-        goalNode,
-        startCell,
-        goalCell,
-      );
-
-      if (calculatedPath.isEmpty) {
-        calculatedPath = _computeSafeFallbackPath(startCell, goalCell);
-      }
-
-      if (calculatedPath.isEmpty) {
-        _showUserMessage(
-          'Ruta no posible: no hay celdas libres conectando inicio y destino',
-          Colors.orange,
-        );
-        _ensureArrowInitialized();
-        return;
-      }
-
-      if (_pathIntersectsObstacles(calculatedPath)) {
-        debugPrint(
-          'Route intersects obstacles, refreshing grid and retrying calculation',
-        );
-        _applyObstaclesToGrid(
-          _inflatedObstacles.isNotEmpty ? _inflatedObstacles : obstacles,
-        );
-        calculatedPath = await _executePathCalculation(
-          startNode,
-          goalNode,
-          startCell,
-          goalCell,
-        );
-
-        if (calculatedPath.isEmpty) {
-          calculatedPath = _computeSafeFallbackPath(startCell, goalCell);
-        }
-
-        if (calculatedPath.isEmpty) {
-          _showUserMessage(
-            'Ruta no posible: no hay celdas libres conectando inicio y destino',
-            Colors.orange,
-          );
-          _ensureArrowInitialized();
-          return;
-        }
-
-        if (_pathIntersectsObstacles(calculatedPath)) {
-          _showUserMessage(
-            'La ruta atraviesa obstï¿½culos. Ajusta los puntos e intï¿½ntalo de nuevo.',
-            Colors.orange,
-          );
-          return;
-        }
-      }
-
-      if (calculatedPath.isEmpty) {
-        _showUserMessage('No se encontrï¿½ ruta entre los puntos', Colors.orange);
-        return;
-      }
-
-      final latLngPath =
-          calculatedPath.map((node) => gridToLatLng(node)).toList();
-
-      if (mounted) {
-        final routeCells =
-            calculatedPath.map((n) => Point(n.row, n.col)).toList();
-        final newVisiblePOIs =
-            pointsOfInterest.where((poi) {
-              return isPOINearRoute(poi.cell, routeCells);
-            }).toList();
-
-        setState(() {
-          path = latLngPath;
-          _routePOIs = [...newVisiblePOIs, ..._userPOIs];
-          visiblePOIs = _routePOIs;
-          _lastDistanceToGoalMeters = null;
-          _navigationMode = _globalSensorManager?.isRunning == true;
-          _ensureArrowInitialized(
-            initialHeadingDeg:
-                _globalSensorManager?.adjustedHeading ??
-                _globalSensorManager?.heading ??
-                0.0,
-          );
-        });
-
-        _showUserMessage(
-          'Ruta calculada: ${latLngPath.length} puntos',
-          Colors.green,
-        );
-      }
-    } catch (e, stackTrace) {
-      debugPrint('=== PATH CALCULATION ERROR ===');
-      debugPrint('Error: $e');
-      debugPrint('Stack trace: $stackTrace');
-      _showUserMessage('Error calculando la ruta: $e', Colors.red);
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isCalculatingRoute = false;
-        });
       } else {
-        _isCalculatingRoute = false;
+        debugPrint('SnackBar skipped (no Scaffold): $message');
       }
     }
   }
 
-  /// Execute path calculation with multiple fallback strategies
-  Future<List<Node>> _executePathCalculation(
-    Node startNode,
-    Node goalNode,
-    Point<int> startCell,
-    Point<int> goalCell,
-  ) async {
-    debugPrint('=== EXECUTING PATH CALCULATION ===');
 
-    // Strategy 1: Background processor with timeout
+  Future<void> _saveUserPOIs() async {
     try {
-      debugPrint('Trying background processor calculation...');
-      final nodePath = await BackgroundProcessor.instance
-          .calculatePath(
-            grid: grid,
-            startX: startCell.x,
-            startY: startCell.y,
-            goalX: goalCell.x,
-            goalY: goalCell.y,
-          )
-          .timeout(const Duration(seconds: 8));
-
-      if (nodePath.isNotEmpty) {
-        debugPrint('Background processor SUCCESS: ${nodePath.length} nodes');
-        return nodePath;
-      } else {
-        debugPrint('Background processor returned empty path');
-      }
-    } catch (bgError) {
-      debugPrint('Background processor FAILED: $bgError');
-    }
-
-    debugPrint('=== ALL PATH CALCULATION STRATEGIES FAILED ===');
-    return [];
-  }
-
-  double _correctHeadingTowardsRoute(
-    double currentAngleDeg,
-    LatLng position, {
-    required bool blockedRow,
-    required bool blockedCol,
-  }) {
-    // Only adjust when hubo bloqueo/colisiï¿½n
-    if (!blockedRow && !blockedCol) return currentAngleDeg;
-    if (path.length < 2) return currentAngleDeg;
-
-    final distanceCalc = Distance();
-    double bestDist = double.infinity;
-    LatLng? target;
-
-    for (int i = 0; i < path.length - 1; i++) {
-      final proj = _projectPointOnSegment(position, path[i], path[i + 1]);
-      final d = distanceCalc.as(LengthUnit.Meter, position, proj);
-      if (d < bestDist) {
-        bestDist = d;
-        target = proj;
-      }
-    }
-
-    if (target == null) return currentAngleDeg;
-
-    final bearingRad = atan2(
-      target.longitude - position.longitude,
-      target.latitude - position.latitude,
-    );
-    final desiredDeg = (bearingRad * 180 / pi) % 360;
-
-    const double maxAdjustDeg = 12.0;
-    final delta = _normalizeDelta(desiredDeg - currentAngleDeg);
-    final clampedDelta =
-        delta.clamp(-maxAdjustDeg, maxAdjustDeg).toDouble();
-    return (currentAngleDeg + clampedDelta) % 360;
-  }
-
-  LatLng _projectPointOnSegment(LatLng p, LatLng a, LatLng b) {
-    final ax = a.longitude;
-    final ay = a.latitude;
-    final bx = b.longitude;
-    final by = b.latitude;
-    final px = p.longitude;
-    final py = p.latitude;
-
-    final abx = bx - ax;
-    final aby = by - ay;
-    final apx = px - ax;
-    final apy = py - ay;
-
-    final denom = (abx * abx + aby * aby);
-    double t = 0.0;
-    if (denom > 0) {
-      t = (apx * abx + apy * aby) / denom;
-      t = t.clamp(0.0, 1.0);
-    }
-
-    return LatLng(
-      ay + aby * t,
-      ax + abx * t,
-    );
-  }
-
-  double _normalizeDelta(double delta) {
-    var d = delta % 360;
-    if (d > 180) d -= 360;
-    if (d < -180) d += 360;
-    return d;
-  }
-
-  double _wrapLongitude(double lng) {
-    var wrapped = lng;
-    while (wrapped < -180) wrapped += 360;
-    while (wrapped > 180) wrapped -= 360;
-    return wrapped;
-  }
-
-  void _applyPdrStartEndFromRoute() {
-    // Usar el inicio/fin seleccionados como referencia para PDR
-    if (startPoint == null || goalPoint == null) {
-      _showUserMessage('Define inicio y fin de la ruta primero', Colors.orange);
-      return;
-    }
-
-    final pdrStart = startPoint;
-    final pdrEnd = goalPoint;
-
-    startPoint = pdrStart;
-    goalPoint = pdrEnd;
-
-    _arrowStartPosition = pdrStart;
-    _currentPosition = pdrStart;
-    _imuMeterSamples.clear();
-    _imuSampleTimestamps.clear();
-    _walkTrail.clear();
-    _rawTrail.clear();
-
-    setState(() {});
-    _showUserMessage('PDR reiniciado con inicio/fin seleccionados', Colors.blue);
-  }
-
-  void _collectImuMeterSample(LatLng position) {
-    // Almacenar cada punto reportado (evita duplicados exactos)
-    if (_imuMeterSamples.isEmpty || _imuMeterSamples.last != position) {
-      _imuMeterSamples.add(position);
-      _imuSampleTimestamps.add(DateTime.now().millisecondsSinceEpoch);
-    }
-  }
-
-  Future<void> _saveImuRouteFile() async {
-    try {
-      if (_imuMeterSamples.length < 2) {
-        _showUserMessage('Ruta IMU vacia o insuficiente (<2 puntos)', Colors.orange);
-        return;
-      }
-      final dir = await getApplicationDocumentsDirectory();
-      final file = File(
-        '${dir.path}/imu_route_${DateTime.now().millisecondsSinceEpoch}.json',
-      );
-      final startMeters = _latLngToLocalMeters(_imuMeterSamples.first);
-      final imuMeters = _imuMeterSamples
-          .asMap()
-          .entries
-          .map((entry) {
-            final meters = _latLngToLocalMeters(entry.value);
-            final ts = _imuSampleTimestamps.length > entry.key
-                ? _imuSampleTimestamps[entry.key]
-                : DateTime.now().millisecondsSinceEpoch;
-            return {'x': meters.x, 'y': meters.y, 'ts': ts};
-          })
-          .toList();
-      final payload = {
-        'projection': 'meters_local',
-        'start_m': {'x': startMeters.x, 'y': startMeters.y},
-        'imu_route_m': imuMeters,
-      };
-      await file.writeAsString(jsonEncode(payload));
-      _showUserMessage('Ruta IMU guardada (${imuMeters.length} pts)', Colors.green);
+      final path = await _userPOIPath();
+      final file = File(path);
+      final jsonList =
+          [...pointsOfInterest, ..._userPOIs].map((p) => p.toJson()).toList();
+      await file.writeAsString(jsonEncode(jsonList));
+      debugPrint('POIs guardados en: $path');
     } catch (e) {
-      debugPrint('Failed to save IMU route: $e');
-      _showUserMessage('Error al guardar ruta IMU', Colors.red);
+      debugPrint('Error guardando POIs: $e');
     }
   }
 
-  Widget _buildNearestFingerprintBadge() {
-    String knnText;
-    if (_matcherResult != null && _knnLatLng != null) {
-      final local = _latLngToLocalMeters(_knnLatLng!);
-      knnText = 'Huella m?s cercana: x=${local.x.toStringAsFixed(2)}m, y=${local.y.toStringAsFixed(2)}m';
-    } else if (_activeSamples.isNotEmpty) {
-      knnText = 'Huella m?s cercana: sin fijar';
-    } else {
-      knnText = 'Huella m?s cercana: N/A';
+  void _onFingerprintSelected(
+    FingerprintSample? sample, {
+    bool center = false,
+  }) {
+    setState(() {
+      _selectedFingerprintSample = sample;
+    });
+    if (center && sample != null) {
+      final target = _fingerprintToLatLng(sample.position);
+      _mapController.move(target, _mapController.camera.zoom);
     }
-    final offsetText = 'offset pasos=${_stepCountOffset}, dist=${_distanceOffsetMeters.toStringAsFixed(1)}m';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(10),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.fingerprint, size: 14, color: Colors.purple),
-          const SizedBox(width: 6),
-          Text(
-            knnText,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            offsetText,
-            style: const TextStyle(fontSize: 10, color: Colors.black54),
-          ),
-        ],
-      ),
-    );
   }
 
-  _LocalPoint _latLngToLocalMeters(LatLng point) {
-    final dx = (point.longitude - startBounds.longitude) * 111320.0 * cos(startBounds.latitude * pi / 180);
-    final dy = (point.latitude - startBounds.latitude) * 111320.0;
-    return _LocalPoint(dx, dy);
+  void _onFingerprintRepoChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
-  LatLng _localMetersToLatLng(double x, double y) {
-    final latOffset = y / 111320.0;
-    final lngOffset = x / (111320.0 * cos(startBounds.latitude * pi / 180));
-    final rawLat = startBounds.latitude + latOffset;
-    final rawLng = startBounds.longitude + lngOffset;
-    final lat = rawLat.clamp(-90.0, 90.0);
-    final lng = _wrapLongitude(rawLng);
+  /// Get visible obstacles using simple bounds checking
+  // ignore: unused_element
+  List<Point<int>> _getVisibleUserObstacles() {
+    try {
+      final visibleBounds = _getVisibleBounds();
+      final source = _inflatedUserObstacles.isNotEmpty
+          ? _inflatedUserObstacles
+          : _userObstacles;
+      if (visibleBounds == null) return source.toList();
+      return source.where((obstacle) {
+        final latlng = gridToLatLng(Node(row: obstacle.x, col: obstacle.y));
+        return _isPointVisible(latlng, visibleBounds);
+      }).toList();
+    } catch (e) {
+      final source = _inflatedUserObstacles.isNotEmpty
+          ? _inflatedUserObstacles
+          : _userObstacles;
+      return source.toList();
+    }
+  }
+
+  LatLng _fingerprintToLatLng(LatLng positionMeters) {
+    try {
+      // Usar siempre la misma conversiA3n que el IMU (gridConverter) para evitar
+      // desplazamientos exagerados al sobreescribir con fingerprint.
+      if (_gridConverterReady) {
+        final posState = PositionState(
+          x: positionMeters.longitude,
+          y: positionMeters.latitude,
+          angle: 0,
+          accuracy: 1,
+          timestamp: DateTime.now(),
+        );
+        return _gridConverter.positionToLatLng(posState, startBounds);
+      }
+    } catch (e) {
+      debugPrint('Fingerprint to LatLng conversion failed, falling back: $e');
+    }
+
+    // Fallback proporcional (solo si el gridConverter no estA? disponible)
+    final lat =
+        startBounds.latitude +
+        (positionMeters.latitude / _mapHeightMeters) *
+            (endBounds.latitude - startBounds.latitude);
+    final lng =
+        startBounds.longitude +
+        (positionMeters.longitude / _mapWidthMeters) *
+            (endBounds.longitude - startBounds.longitude);
     return LatLng(lat, lng);
   }
 
-  _LocalPoint _clampMetersToMap(dynamic point) {
-    double x;
-    double y;
-    if (point is _LocalPoint) {
-      x = point.x;
-      y = point.y;
-    } else if (point is LatLng) {
-      // Si viene en metros (almacenado como lat=y, lng=x), conviÃ©rtelo directo
-      if (_isLocalMetersLatLng(point)) {
-        x = point.longitude;
-        y = point.latitude;
-      } else {
-        final local = _latLngToLocalMeters(point);
-        x = local.x;
-        y = local.y;
-      }
-    } else {
-      x = 0;
-      y = 0;
-    }
-    final clampedX = x.clamp(0.0, _mapWidthMeters);
-    final clampedY = y.clamp(0.0, _mapHeightMeters);
-    return _LocalPoint(clampedX, clampedY);
+  /// Limita las coordenadas en metros a los lA-mites del mapa para evitar saltos.
+  LatLng _clampMetersToMap(LatLng meters) {
+    final clampedX = meters.longitude.clamp(0.0, _mapWidthMeters);
+    final clampedY = meters.latitude.clamp(0.0, _mapHeightMeters);
+    return LatLng(clampedY, clampedX);
   }
 
-  LatLng _fingerprintToLatLng(dynamic point) {
+  List<Marker> _buildFingerprintMarkers() {
+    if (!_showFingerprintMarkers) return [];
+    final samples = _fingerprintRepository.samples;
+    if (samples.isEmpty) return [];
+    final markers = <Marker>[];
+    for (final sample in samples) {
+      final point = _fingerprintToLatLng(sample.position);
+      final isSelected = identical(sample, _selectedFingerprintSample);
+      markers.add(
+        Marker(
+          point: point,
+          width: 12,
+          height: 12,
+          child: GestureDetector(
+            onTap: () => _onFingerprintSelected(sample, center: true),
+            child: Container(
+              decoration: BoxDecoration(
+                color:
+                    isSelected ? Colors.green : Colors.purple.withValues(alpha: 0.8),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white,
+                  width: isSelected ? 2 : 1,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      if (isSelected) {
+        markers.add(
+          Marker(
+            point: point,
+            width: 22,
+            height: 22,
+            child: IgnorePointer(
+              child: Icon(
+                Icons.my_location,
+                color: Colors.green.withValues(alpha: 0.8),
+                size: 22,
+              ),
+            ),
+          ),
+        );
+      }
+    }
+    return markers;
+  }
+
+  List<Marker> _buildUserObstacleZoneMarkers() {
     try {
-      double x;
-      double y;
-      if (point is _LocalPoint) {
-        x = point.x;
-        y = point.y;
-      } else if (point is PositionState) {
-        x = point.x;
-        y = point.y;
-      } else if (point is LatLng) {
-        if (_isLocalMetersLatLng(point)) {
-          x = point.longitude;
-          y = point.latitude;
-        } else {
-          final local = _latLngToLocalMeters(point);
-          x = local.x;
-          y = local.y;
-        }
-      } else if (point is Point) {
-        x = point.x.toDouble();
-        y = point.y.toDouble();
-      } else {
-        x = 0;
-        y = 0;
-      }
-      return _localMetersToLatLng(x, y);
-    } catch (e) {
-      debugPrint('Error converting fingerprint to LatLng: $e');
-      return startBounds;
-    }
-  }
+      if (!_gridConverterReady || _userObstacles.isEmpty) return [];
 
-  bool _isLocalMetersLatLng(LatLng p) => p.latitude.abs() < 1000 && p.longitude.abs() < 1000;
+      // Determine visible user obstacle cells (core only) and cluster them
+      final visibleBounds = _getVisibleBounds();
+      final visibleCores = _userObstacles.where((cell) {
+        if (visibleBounds == null) return true;
+        final latlng = gridToLatLng(Node(row: cell.x, col: cell.y));
+        return _isPointVisible(latlng, visibleBounds);
+      }).toList();
 
-  bool isPOINearRoute(Point<int> poiCell, List<Point<int>> routeCells) {
-    for (final cell in routeCells) {
-      final dx = (poiCell.x - cell.x).abs();
-      final dy = (poiCell.y - cell.y).abs();
-      if (dx <= _poiVisibilityRadiusCells && dy <= _poiVisibilityRadiusCells) {
-        return true;
-      }
-    }
-    return false;
-  }
+      if (visibleCores.isEmpty) return [];
 
-  Widget _buildSafeFlutterMap() {
-    try {
-      final polylines = <Polyline>[];
-      if (path.length >= 2) {
-        polylines.add(
-          Polyline(
-            points: path,
-            color: Colors.blue.shade700,
-            strokeWidth: 4,
-          ),
-        );
-      }
-      if (_walkTrail.length >= 2) {
-        polylines.add(
-          Polyline(
-            points: List<LatLng>.from(_walkTrail),
-            color: Colors.green.shade600.withValues(alpha: 0.7),
-            strokeWidth: 3,
-          ),
-        );
-      }
-      if (_rawTrail.length >= 2) {
-        polylines.add(
-          Polyline(
-            points: List<LatLng>.from(_rawTrail),
-            color: Colors.orange.withValues(alpha: 0.6),
-            strokeWidth: 2,
-            isDotted: true,
-          ),
-        );
-      }
-
+      final visited = <Point<int>>{};
       final markers = <Marker>[];
+
+      for (final cell in visibleCores) {
+        if (visited.contains(cell)) continue;
+
+        final queue = <Point<int>>[cell];
+        final component = <Point<int>>[];
+        visited.add(cell);
+
+        while (queue.isNotEmpty) {
+          final current = queue.removeLast();
+          component.add(current);
+          const dirs = [
+            Point<int>(1, 0),
+            Point<int>(-1, 0),
+            Point<int>(0, 1),
+            Point<int>(0, -1),
+          ];
+          for (final d in dirs) {
+            final neigh = Point<int>(current.x + d.x, current.y + d.y);
+            if (!visited.contains(neigh) &&
+                _userObstacles.contains(neigh) &&
+                (visibleBounds == null
+                    ? true
+                    : _isPointVisible(
+                        gridToLatLng(Node(row: neigh.x, col: neigh.y)),
+                        visibleBounds,
+                      ))) {
+              visited.add(neigh);
+              queue.add(neigh);
+            }
+          }
+        }
+
+        if (component.isEmpty) continue;
+
+        // Compute centroid in LatLng
+        double sumLat = 0;
+        double sumLng = 0;
+        for (final c in component) {
+          final latlng = gridToLatLng(Node(row: c.x, col: c.y));
+          sumLat += latlng.latitude;
+          sumLng += latlng.longitude;
+        }
+        final center = LatLng(
+          sumLat / component.length,
+          sumLng / component.length,
+        );
+
+        markers.add(
+          Marker(
+            point: center,
+            width: 90,
+            height: 54,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.brown.shade600.withValues(alpha: 0.9),
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.25),
+                        blurRadius: 4,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: const Text(
+                    'Obstáculo',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Icon(Icons.block, color: Colors.brown.shade700, size: 20),
+              ],
+            ),
+          ),
+        );
+      }
+
+      return markers;
+    } catch (e) {
+      debugPrint('Error building obstacle zone markers: $e');
+      return [];
+    }
+  }
+
+  // Helper methods for safe UI building
+  bool _shouldShowMapImage() {
+    try {
+      // Check if the map overlay should be shown
+      // Ensure grid is initialized before showing overlay
+      return _initContext.gridInitialized;
+    } catch (e) {
+      debugPrint('Error checking map image availability: $e');
+      return false;
+    }
+  }
+
+  List<Marker> _buildSafeMarkers() {
+    try {
+      List<Marker> markers = [];
+
       if (startPoint != null) {
         markers.add(
           Marker(
             point: startPoint!,
-            width: 26,
-            height: 26,
-            child: const Icon(Icons.play_arrow, color: Colors.green, size: 24),
+            width: 40,
+            height: 40,
+            child: const Icon(Icons.location_on, color: Colors.indigo, size: 50),
           ),
         );
       }
+
       if (goalPoint != null) {
         markers.add(
           Marker(
             point: goalPoint!,
-            width: 26,
-            height: 26,
-            child: const Icon(Icons.flag, color: Colors.red, size: 22),
+            width: 40,
+            height: 40,
+            child: const Icon(Icons.flag, color: Colors.red, size: 50),
           ),
         );
       }
-      if (_currentPosition != null) {
-        final rotationDeg = _currentArrowState?.rotation ?? 0.0;
-        markers.add(
-          Marker(
-            point: _currentPosition!,
-            width: 32,
-            height: 32,
-            child: Transform.rotate(
-              angle: rotationDeg * pi / 180,
-              child: const Icon(
-                Icons.navigation,
-                color: Colors.blue,
-                size: 28,
+
+      // User-added obstacle zones (single marker per cluster)
+      markers.addAll(_buildUserObstacleZoneMarkers());
+
+      // User position pointers are handled by the arrow layer; avoid duplicates here
+
+      // Add arrow path trail markers (if enabled) - DISABLED
+      /*
+      if (_arrowPath.isNotEmpty && _globalSensorManager?.isRunning == true) {
+        for (int i = 0; i < _arrowPath.length - 1; i++) {
+          final arrowState = _arrowPath[i];
+          if (arrowState.isVisible) {
+            markers.add(Marker(
+              point: arrowState.position,
+              width: 20,
+              height: 20,
+              child: RepaintBoundary(
+                child: Opacity(
+                  opacity: 0.4, // Trail markers are more transparent
+                  child: Transform.rotate(
+                    angle: arrowState.normalizedRotation * pi / 180,
+                    child: Icon(
+                      Icons.navigation,
+                      color: Colors.blueGrey,
+                      size: 16,
+                    ),
+                  ),
+                ),
+              ),
+            ));
+          }
+        }
+      }
+      */
+
+      // Add current arrow marker (main position indicator) - DISABLED
+      /*
+      if (_currentArrowState != null && _currentArrowState!.isVisible) {
+        markers.add(Marker(
+          point: _currentArrowState!.position,
+          width: _currentArrowState!.size,
+          height: _currentArrowState!.size,
+          child: RepaintBoundary(
+            child: AnimatedOpacity(
+              opacity: _currentArrowState!.opacity,
+              duration: const Duration(milliseconds: 300),
+              child: AnimatedScale(
+                scale: _currentArrowState!.scale,
+                duration: const Duration(milliseconds: 200),
+                child: Transform.rotate(
+                  angle: _currentArrowState!.normalizedRotation * pi / 180,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.blue.withValues(alpha: 0.2),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.navigation,
+                      color: Colors.blue,
+                      size: _currentArrowState!.size * 0.8,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-        );
+        ));
       }
-      if (_gridConverterReady && visiblePOIs.isNotEmpty) {
-        for (final poi in visiblePOIs) {
-          try {
-            final latLngPoi = gridToLatLng(Node(row: poi.cell.x, col: poi.cell.y));
-            markers.add(
-              Marker(
-                point: latLngPoi,
-                width: 22,
-                height: 22,
-                child: Icon(
-                  _iconForPOI(poi),
-                  color: _iconColorForPOI(poi),
-                  size: 20,
-                ),
-              ),
-            );
-          } catch (e) {
-            debugPrint('No se pudo convertir POI a LatLng: $e');
-          }
-        }
-      }
-      if (_gridConverterReady && _showFingerprintMarkers) {
-        for (final sample in _activeSamples) {
-          try {
-            final latLngSample = _fingerprintToLatLng(sample.position);
-            markers.add(
-              Marker(
-                point: latLngSample,
-                width: 18,
-                height: 18,
-                child: const Icon(
-                  Icons.fingerprint,
-                  size: 16,
-                  color: Colors.purple,
-                ),
-              ),
-            );
-          } catch (e) {
-            debugPrint('No se pudo pintar huella: $e');
-          }
-        }
-      }
+      */
 
-      return FlutterMap(
-        mapController: _mapController,
-        options: MapOptions(
-          initialCenter: LatLng(
-            (startBounds.latitude + endBounds.latitude) / 2,
-            (startBounds.longitude + endBounds.longitude) / 2,
-          ),
-          initialZoom: 21,
-          maxZoom: 22,
-          onTap: (tapPos, latlng) {
-            try {
-              if (!_gridConverterReady) {
-                _showUserMessage('La grilla no esta lista', Colors.orange);
-                return;
-              }
-              setState(() {
-                if (selectingStart) {
-                  startPoint = latlng;
-                  selectingStart = false;
-                } else {
-                  goalPoint = latlng;
-                  selectingStart = true;
-                  _hasArrived = false;
-                }
-                path = [];
-                visitedCells.clear();
-              });
-              if (startPoint != null && goalPoint != null) {
-                unawaited(calculatePath());
-              }
-            } catch (e) {
-              debugPrint('Error manejando tap en mapa: $e');
-            }
-          },
-        ),
-        children: [
-          OverlayImageLayer(
-            overlayImages: [
-              OverlayImage(
-                bounds: LatLngBounds(startBounds, endBounds),
-                opacity: 1,
-                imageProvider: const AssetImage(kMapAssetPath),
-              ),
-            ],
-          ),
-          if (polylines.isNotEmpty) PolylineLayer(polylines: polylines),
-          if (markers.isNotEmpty) MarkerLayer(markers: markers),
-        ],
-      );
+      // Heading pointer intentionally disabled
+
+      return markers;
     } catch (e) {
-      debugPrint('Error building map: $e');
-      return const SizedBox.shrink();
+      debugPrint('Error building markers: $e');
+      return [];
     }
   }
 
-  Future<void> _promptAndSaveRealRoute() async {
-    final startXCtrl = TextEditingController();
-    final startYCtrl = TextEditingController();
-    final endXCtrl = TextEditingController();
-    final endYCtrl = TextEditingController();
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Ruta real (inicio y fin) en metros'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: startXCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'X inicio (m)')),
-              TextField(controller: startYCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Y inicio (m)')),
-              TextField(controller: endXCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'X fin (m)')),
-              TextField(controller: endYCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Y fin (m)')),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Guardar')),
-          ],
-        );
-      },
-    );
-
-    if (confirmed != true) return;
-
+  void _showPOIDialog(POI poi) {
     try {
-      final startMeters = _LocalPoint(double.parse(startXCtrl.text), double.parse(startYCtrl.text));
-      final endMeters   = _LocalPoint(double.parse(endXCtrl.text), double.parse(endYCtrl.text));
-      final realMeters  = _generateMeterRouteMeters(startMeters, endMeters, _realRouteSamplingMeters);
-      _realMeterRoute   = realMeters.map((p) => _localMetersToLatLng(p.x, p.y)).toList();
-
-      if (_realMeterRoute.isNotEmpty) {
-        setState(() {
-          startPoint     = _realMeterRoute.first;
-          goalPoint      = _realMeterRoute.last;
-          selectingStart = false;
-          _hasArrived    = false;
-          path           = _realMeterRoute.toList();
-          visitedCells.clear();
-        });
-        unawaited(calculatePath());
-      }
-
-      await _saveComparisonFile(realMeters);
-      _showUserMessage(
-        'Guardado comparación: IMU  pts, real  pts',
-        Colors.green,
-      );
-    } catch (e) {
-      debugPrint('Failed to save real route: ');
-      _showUserMessage('Error al guardar ruta real', Colors.red);
-    }
-  }
-
-  Future<void> _promptAndSaveRealRouteWithVertices() async {
-    final ctrls = List.generate(8, (_) => TextEditingController());
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Ruta real manual (4 vértices) en metros'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildVertexFields('Vértice 1', ctrls[0], ctrls[1]),
-                _buildVertexFields('Vértice 2', ctrls[2], ctrls[3]),
-                _buildVertexFields('Vértice 3', ctrls[4], ctrls[5]),
-                _buildVertexFields('Vértice 4', ctrls[6], ctrls[7]),
+      showDialog(
+        context: context,
+        builder:
+            (_) => AlertDialog(
+              title: Text(poi.name),
+              content: Text(poi.description),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cerrar'),
+                ),
               ],
             ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Guardar')),
-          ],
-        );
-      },
-    );
-
-    if (confirmed != true) return;
-
-    try {
-      final verts = <_LocalPoint>[];
-      for (int i = 0; i < 4; i++) {
-        verts.add(_LocalPoint(double.parse(ctrls[i * 2].text), double.parse(ctrls[i * 2 + 1].text)));
-      }
-
-      final realMeters = _buildSegmentedRoute(verts, _realRouteSamplingMeters);
-      _realMeterRoute  = realMeters.map((p) => _localMetersToLatLng(p.x, p.y)).toList();
-
-      if (_realMeterRoute.isNotEmpty) {
-        setState(() {
-          startPoint     = _realMeterRoute.first;
-          goalPoint      = _realMeterRoute.last;
-          selectingStart = false;
-          _hasArrived    = false;
-          path           = _realMeterRoute.toList();
-          visitedCells.clear();
-        });
-      }
-
-      await _saveComparisonFile(realMeters);
-      _showUserMessage(
-        'Guardado comparación: IMU  pts, real  pts',
-        Colors.green,
       );
     } catch (e) {
-      debugPrint('Failed to save manual real route: ');
-      _showUserMessage('Error al guardar ruta real manual', Colors.red);
+      debugPrint('Error showing POI dialog: $e');
     }
   }
 
-  Widget _buildVertexFields(String title, TextEditingController xCtrl, TextEditingController yCtrl) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: xCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'X (m)'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: yCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Y (m)'),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  List<_LocalPoint> _generateMeterRouteMeters(
-    _LocalPoint start,
-    _LocalPoint end,
-    double spacingMeters,
-  ) {
-    final dx = end.x - start.x;
-    final dy = end.y - start.y;
-    final total = sqrt(dx * dx + dy * dy);
-    if (total <= 0) return [start, end];
-    final steps = (total / spacingMeters).floor();
-    final points = <_LocalPoint>[];
-    for (int i = 0; i <= steps; i++) {
-      final t = (i * spacingMeters) / total;
-      points.add(_LocalPoint(start.x + dx * t, start.y + dy * t));
+  void _retryInitialization() {
+    try {
+      _initContext.retryCount++;
+      _initializeMapComponents();
+    } catch (e) {
+      debugPrint('Error retrying initialization: $e');
     }
-    if (points.last.x != end.x || points.last.y != end.y) {
-      points.add(end);
-    }
-    return points;
-  }
-  List<_LocalPoint> _buildSegmentedRoute(List<_LocalPoint> vertices, double spacingMeters) {
-    if (vertices.length < 2) return vertices;
-    final full = <_LocalPoint>[];
-    for (int i = 0; i < vertices.length - 1; i++) {
-      final segment = _generateMeterRouteMeters(vertices[i], vertices[i + 1], spacingMeters);
-      if (full.isNotEmpty) {
-        segment.removeAt(0); // evitar duplicar vértices consecutivos
-      }
-      full.addAll(segment);
-    }
-    return full;
-  }
-
-  Future<void> _saveComparisonFile(List<_LocalPoint> realMeters) async {
-    final dir = await getApplicationDocumentsDirectory();
-    final file = File(
-      '/route_comparison_.json',
-    );
-    final startRealMeters = realMeters.first;
-    final endRealMeters = realMeters.last;
-    final imuMeters = _imuMeterSamples
-        .asMap()
-        .entries
-        .map((entry) {
-          final meters = _latLngToLocalMeters(entry.value);
-          final ts = _imuSampleTimestamps.length > entry.key
-              ? _imuSampleTimestamps[entry.key]
-              : DateTime.now().millisecondsSinceEpoch;
-          return {'x': meters.x, 'y': meters.y, 'ts': ts};
-        })
-        .toList();
-    final realMetersJson = realMeters.map((p) => {'x': p.x, 'y': p.y}).toList();
-    final payload = {
-      'projection': 'meters_local',
-      'start_m': {'x': startRealMeters.x, 'y': startRealMeters.y},
-      'end_m': {'x': endRealMeters.x, 'y': endRealMeters.y},
-      'imu_route_m': imuMeters,
-      'real_route_m': realMetersJson,
-    };
-    await file.writeAsString(jsonEncode(payload));
-  }
-  /// Helper method for consistent user messaging
-  void _showUserMessage(String message, Color color) {
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: color,
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
-  }
-
-  _RouteProjection _nearestPointOnRoute(LatLng userLatLng) {
-    final userLocal = _latLngToLocalMeters(userLatLng);
-
-    if (path.length < 2) {
-      return _RouteProjection(
-        x: userLocal.x,
-        y: userLocal.y,
-        latLng: userLatLng,
-        errorM: 0.0,
-      );
-    }
-
-    double bestDist2 = double.infinity;
-    double bestX = userLocal.x;
-    double bestY = userLocal.y;
-    LatLng bestLatLng = userLatLng;
-
-    for (int i = 0; i < path.length - 1; i++) {
-      final a = _latLngToLocalMeters(path[i]);
-      final b = _latLngToLocalMeters(path[i + 1]);
-
-      final abx = b.x - a.x;
-      final aby = b.y - a.y;
-      final apx = userLocal.x - a.x;
-      final apy = userLocal.y - a.y;
-      final denom = abx * abx + aby * aby;
-
-      double t = 0.0;
-      if (denom > 0.0) {
-        t = ((apx * abx) + (apy * aby)) / denom;
-        t = t.clamp(0.0, 1.0);
-      }
-
-      final projX = a.x + abx * t;
-      final projY = a.y + aby * t;
-      final dx = userLocal.x - projX;
-      final dy = userLocal.y - projY;
-      final dist2 = dx * dx + dy * dy;
-
-      if (dist2 < bestDist2) {
-        bestDist2 = dist2;
-        bestX = projX;
-        bestY = projY;
-        bestLatLng = _localMetersToLatLng(projX, projY);
-      }
-    }
-
-    return _RouteProjection(
-      x: bestX,
-      y: bestY,
-      latLng: bestLatLng,
-      errorM: sqrt(bestDist2),
-    );
-  }
-
-  double _computeRouteLengthMeters(List<LatLng> polyline) {
-    if (polyline.length < 2) return 0.0;
-    final distanceCalc = Distance();
-    double total = 0.0;
-    for (int i = 0; i < polyline.length - 1; i++) {
-      total += distanceCalc.as(
-        LengthUnit.Meter,
-        polyline[i],
-        polyline[i + 1],
-      );
-    }
-    return total;
   }
 
   /// Calculate distance between two grid points
@@ -3651,26 +1821,6 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
       return 0.0;
     }
   }
-}
-
-class _RouteProjection {
-  const _RouteProjection({
-    required this.x,
-    required this.y,
-    required this.latLng,
-    required this.errorM,
-  });
-
-  final double x;
-  final double y;
-  final LatLng latLng;
-  final double errorM;
-}
-
-class _LocalPoint {
-  const _LocalPoint(this.x, this.y);
-  final double x;
-  final double y;
 }
 
 class _AxisClampResult {
@@ -3693,170 +1843,3 @@ class _AxisClampResult {
   bool get hasClamp =>
       blockedRow || blockedCol || deltaX != 0.0 || deltaY != 0.0;
 }
-
-// Shared animation controller for all POI icons to optimize performance
-class OptimizedAnimatedPOIIcon extends StatelessWidget {
-  // Use static shared controller to avoid creating multiple animation controllers
-  static AnimationController? _sharedController;
-  static Animation<double>? _scaleAnimation;
-  static bool _isInitialized = false;
-
-  static void initSharedController(TickerProvider vsync) {
-    if (_isInitialized && _sharedController != null) return;
-
-    try {
-      _sharedController?.dispose(); // Dispose previous controller if any
-      _sharedController = AnimationController(
-        vsync: vsync,
-        duration: const Duration(seconds: 2),
-      );
-
-      _scaleAnimation = Tween(begin: 1.0, end: 1.2).animate(
-        CurvedAnimation(parent: _sharedController!, curve: Curves.easeInOut),
-      );
-
-      _sharedController!.repeat(reverse: true);
-      _isInitialized = true;
-    } catch (e) {
-      debugPrint('Error initializing shared controller: $e');
-      _sharedController = null;
-      _scaleAnimation = null;
-      _isInitialized = false;
-    }
-  }
-
-  static void disposeSharedController() {
-    try {
-      _sharedController?.dispose();
-    } catch (e) {
-      debugPrint('Error disposing shared controller: $e');
-    } finally {
-      _sharedController = null;
-      _scaleAnimation = null;
-      _isInitialized = false;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // Always check initialization state and controller validity
-    if (!_isInitialized ||
-        _sharedController == null ||
-        _scaleAnimation == null) {
-      // Fallback to static icon if controller not properly initialized
-      return const Icon(Icons.info, color: Colors.deepPurpleAccent, size: 28);
-    }
-
-    try {
-      return AnimatedBuilder(
-        animation: _scaleAnimation!,
-        builder: (context, child) {
-          return Transform.scale(
-            scale: _scaleAnimation!.value,
-            child: const Icon(
-              Icons.info,
-              color: Colors.deepPurpleAccent,
-              size: 28,
-            ),
-          );
-        },
-      );
-    } catch (e) {
-      debugPrint('Error in OptimizedAnimatedPOIIcon build: $e');
-      // Return static icon as fallback
-      return const Icon(Icons.info, color: Colors.deepPurpleAccent, size: 28);
-    }
-  }
-}
-
-class AnimatedPOIIcon extends StatefulWidget {
-  @override
-  _AnimatedPOIIconState createState() => _AnimatedPOIIconState();
-}
-
-// For POI icon animation
-class _AnimatedPOIIconState extends State<AnimatedPOIIcon>
-    with SingleTickerProviderStateMixin {
-  AnimationController? _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    try {
-      _controller = AnimationController(
-        vsync: this,
-        duration: const Duration(seconds: 1),
-      );
-      _controller?.repeat(reverse: true);
-    } catch (e) {
-      debugPrint('Error initializing AnimationController: $e');
-      _controller = null;
-    }
-  }
-
-  @override
-  void dispose() {
-    try {
-      _controller?.dispose();
-    } catch (e) {
-      debugPrint('Error disposing AnimationController: $e');
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // If controller is null, return static icon
-    if (_controller == null) {
-      return const Icon(Icons.info, color: Colors.deepPurpleAccent, size: 28);
-    }
-
-    try {
-      return ScaleTransition(
-        scale: Tween(begin: 1.0, end: 1.3).animate(
-          CurvedAnimation(parent: _controller!, curve: Curves.easeInOut),
-        ),
-        child: const Icon(Icons.info, color: Colors.deepPurpleAccent, size: 28),
-      );
-    } catch (e) {
-      debugPrint('Error in AnimatedPOIIcon build: $e');
-      // Return static icon as fallback
-      return const Icon(Icons.info, color: Colors.deepPurpleAccent, size: 28);
-    }
-  }
-}
-
-// Dataset information class for fingerprint dataset management
-class _DatasetInfo {
-  const _DatasetInfo({
-    required this.key,
-    required this.name,
-    required this.samples,
-    this.generatedAt,
-    this.width,
-    this.height,
-  });
-
-  final String key;
-  final String name;
-  final List<FingerprintSample> samples;
-  final DateTime? generatedAt;
-  final double? width;
-  final double? height;
-
-  String get displayName {
-    final count = samples.length;
-    final dateLabel =
-        generatedAt != null
-            ? ' ï¿½ ${generatedAt!.toLocal().toString().split('.').first}'
-            : '';
-    return '$name ($count huellas)$dateLabel';
-  }
-}
-
-
-
-
-
-
-
