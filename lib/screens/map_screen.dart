@@ -196,7 +196,7 @@ class _MapScreenState extends State<MapScreen> with TickerProviderStateMixin {
   bool _isScanning = false;
   bool _isQuickMonitoring = false;
   Timer? _quickTimer;
-  static const Duration _fingerprintSnapCooldown = Duration(seconds: 30);
+  static const Duration _fingerprintSnapCooldown = Duration(seconds: 10);
   static const double _fingerprintFusionWeight = 0.65; // 65% huella, 35% inercial
   static const double _maxFingerprintSnapDistanceMeters = 4.0; // evitar saltos >4m
   DateTime? _lastFingerprintSnapAt;

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 class WindowCard extends StatelessWidget {
   final List<int> availableWindows;
@@ -23,7 +23,7 @@ class WindowCard extends StatelessWidget {
         color: const Color(0xFF1A1F3A),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: const Color(0xFF4ECDC4).withOpacity(0.3),
+          color: const Color(0xFF4ECDC4).withValues(alpha: 0.3),
           width: 1,
         ),
       ),
@@ -38,7 +38,7 @@ class WindowCard extends StatelessWidget {
           Text(
             'Ventanas:',
             style: TextStyle(
-              color: Colors.white.withOpacity(0.8),
+              color: Colors.white.withValues(alpha: 0.8),
               fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
@@ -59,13 +59,13 @@ class WindowCard extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     decoration: BoxDecoration(
                       color: isSelected 
-                        ? const Color(0xFF4ECDC4).withOpacity(0.2)
+                        ? const Color(0xFF4ECDC4).withValues(alpha: 0.2)
                         : Colors.transparent,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: isSelected
                           ? const Color(0xFF4ECDC4)
-                          : const Color(0xFF4ECDC4).withOpacity(0.3),
+                          : const Color(0xFF4ECDC4).withValues(alpha: 0.3),
                         width: isSelected ? 2 : 1,
                       ),
                     ),
@@ -75,7 +75,7 @@ class WindowCard extends StatelessWidget {
                         style: TextStyle(
                           color: isSelected 
                             ? const Color(0xFF4ECDC4)
-                            : Colors.white.withOpacity(0.6),
+                            : Colors.white.withValues(alpha: 0.6),
                           fontSize: 14,
                           fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                         ),
@@ -92,10 +92,10 @@ class WindowCard extends StatelessWidget {
               onPressed: isRunning ? null : () => onWindowSelected(null),
               icon: Icon(
                 Icons.clear,
-                color: Colors.white.withOpacity(0.5),
+                color: Colors.white.withValues(alpha: 0.5),
                 size: 20,
               ),
-              tooltip: 'Limpiar selección',
+              tooltip: 'Limpiar selecciÃ³n',
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(
                 minWidth: 32,
@@ -108,3 +108,4 @@ class WindowCard extends StatelessWidget {
     );
   }
 }
+

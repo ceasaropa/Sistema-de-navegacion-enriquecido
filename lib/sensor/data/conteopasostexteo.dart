@@ -3,7 +3,7 @@ import 'dart:math';
 import 'package:proyecto_imu_v1_3/sensor/data/fusion_y_acortamiento_datos.dart';
 import 'package:proyecto_imu_v1_3/sensor/data/heading_processor.dart';
 import 'package:proyecto_imu_v1_3/utils/position_calculator.dart';
-import 'Estimador_distancia_pasos.dart';
+import 'estimador_distancia_pasos.dart';
 
 class ConteoPasosTexteando {
   final acortamientoDatos = ProcesamientoEventos();
@@ -97,7 +97,7 @@ class ConteoPasosTexteando {
     final recorrido = calcularRecorridoPosicion(matrizPasos);
     final azimuthList = headingProcessor.averageAzimuthPerStep;
     final contadorPasos =
-        matrizPasos.length >= 1 && matrizPasos[0].length >= 2
+        matrizPasos.isNotEmpty && matrizPasos[0].length >= 2
             ? matrizPasos[0][1].toInt()
             : 0;
 
@@ -361,15 +361,11 @@ class ConteoPasosTexteando {
     }
   }
 
-  double _calcularLongitudEscalada(
-    double duracionPaso,
-    double magnitudPaso,
-  ) {
+  double _calcularLongitudEscalada(double duracionPaso, double magnitudPaso) {
     final k = controladorDifuso.calcularK(duracionPaso, magnitudPaso);
     final raizCuarta = pow(magnitudPaso.abs(), 0.25);
     final longitudBase = k * raizCuarta;
-    final factor = controladorDifuso.getFactorEscala();
-    return longitudBase * factor;
+    return longitudBase;
   }
 
   // Método privado para filtrar cruces consecutivos

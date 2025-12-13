@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import '../common/animated_status_indicator.dart';
 
 class ModernHeader extends StatelessWidget {
@@ -40,7 +40,7 @@ class ModernHeader extends StatelessWidget {
                     'Sensor de movimiento en tiempo real',
                     style: TextStyle(
                       fontSize: 16,
-                      color: Colors.white.withOpacity(0.7),
+                      color: Colors.white.withValues(alpha: 0.7),
                     ),
                   ),
                 ],
@@ -49,16 +49,16 @@ class ModernHeader extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.1),
+                  color: Colors.white.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
-                    color: Colors.white.withOpacity(0.2),
+                    color: Colors.white.withValues(alpha: 0.2),
                     width: 1,
                   ),
                 ),
                 child: Icon(
                   Icons.settings_outlined,
-                  color: Colors.white.withOpacity(0.8),
+                  color: Colors.white.withValues(alpha: 0.8),
                   size: 24,
                 ),
               ),
@@ -77,3 +77,4 @@ class ModernHeader extends StatelessWidget {
     );
   }
 }
+

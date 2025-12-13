@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:proyecto_imu_v1_3/sensor/data/sensor_processor.dart';
 import 'package:proyecto_imu_v1_3/sensor/sensor_manager.dart';
 import 'package:proyecto_imu_v1_3/utils/compass_utils.dart';
@@ -42,7 +42,7 @@ class AnalysisSection extends StatelessWidget {
               Expanded(
                 child: StatCard(
                   title: 'Distancia Total (m)',
-                  // Se asume que el total está en matrizPasos[0][3]
+                  // Se asume que el total estÃ¡ en matrizPasos[0][3]
                   value: dataProcessor.matrizPasos[0][3].toStringAsFixed(2),
                   icon: Icons.map_outlined,
                   color: const Color(0xFF6A82FB),
@@ -83,7 +83,7 @@ class AnalysisSection extends StatelessWidget {
               title: 'Longitud de Pasos (m)',
               icon: Icons.straighten_outlined,
               color: const Color(0xFF4CAF50),
-              // El número de items es la cantidad de pasos contados
+              // El nÃºmero de items es la cantidad de pasos contados
               itemCount: dataProcessor.longitudDePasosList.length,
               itemBuilder: (context, index) {
                 // Se accede a la lista de longitudes en matrizPasos[2]
@@ -93,7 +93,7 @@ class AnalysisSection extends StatelessWidget {
                     Text(
                       'Paso ${index + 1}',
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.8),
+                        color: Colors.white.withValues(alpha: 0.8),
                         fontSize: 14,
                       ),
                     ),
@@ -117,7 +117,7 @@ class AnalysisSection extends StatelessWidget {
           if (dataProcessor.conteoPasos.averageAzimuthPerStep.isNotEmpty) ...[
             const SizedBox(height: 16),
             AnalysisListCard(
-              title: 'Orientación de Pasos',
+              title: 'OrientaciÃ³n de Pasos',
               icon: Icons.explore_outlined,
               color: const Color(0xFF9C27B0),
               itemCount: dataProcessor.conteoPasos.averageAzimuthPerStep.length,
@@ -132,13 +132,13 @@ class AnalysisSection extends StatelessWidget {
                     Text(
                       'Paso ${index + 1}',
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.8),
+                        color: Colors.white.withValues(alpha: 0.8),
                         fontSize: 14,
                       ),
                     ),
                     const Spacer(),
                     Text(
-                      '$icon ${azimuth.toStringAsFixed(1)}°',
+                      '$icon ${azimuth.toStringAsFixed(1)}Â°',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 14,
@@ -149,7 +149,7 @@ class AnalysisSection extends StatelessWidget {
                     Text(
                       direction,
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.9),
+                        color: Colors.white.withValues(alpha: 0.9),
                         fontSize: 12,
                       ),
                     ),
@@ -178,16 +178,16 @@ class AnalysisSection extends StatelessWidget {
                     Text(
                       'Paso ${index + 1} - 5 valores de heading:',
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.9),
+                        color: Colors.white.withValues(alpha: 0.9),
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${headingPattern.map((value) => value.toStringAsFixed(1)).join('°, ')}°',
+                      '${headingPattern.map((value) => value.toStringAsFixed(1)).join('Â°, ')}Â°',
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.8),
+                        color: Colors.white.withValues(alpha: 0.8),
                         fontSize: 12,
                         fontFamily: 'monospace',
                       ),
@@ -205,7 +205,7 @@ class AnalysisSection extends StatelessWidget {
             ),
           ],
 
-          // --- NUEVO: Gráfico de Movimiento ---
+          // --- NUEVO: GrÃ¡fico de Movimiento ---
           if (dataProcessor.conteoPasos.averageAzimuthPerStep.isNotEmpty &&
               dataProcessor.longitudDePasosList.isNotEmpty) ...[
             const SizedBox(height: 16),
@@ -232,7 +232,7 @@ class AnalysisSection extends StatelessWidget {
                     Text(
                       'Ventana ${index + 1}',
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.8),
+                        color: Colors.white.withValues(alpha: 0.8),
                         fontSize: 14,
                       ),
                     ),
@@ -297,13 +297,13 @@ class AnalysisSection extends StatelessWidget {
               color: const Color(0xFFF7971E),
               itemCount: dataProcessor.tiemposRestados.length ~/ 2,
               itemBuilder: (context, index) {
-                // Validación adicional para evitar range error
+                // ValidaciÃ³n adicional para evitar range error
                 final index1 = index * 2;
                 final index2 = index * 2 + 1;
 
                 if (index2 >= dataProcessor.tiemposRestados.length) {
                   return const Text(
-                    'Error: Índice fuera de rango',
+                    'Error: Ãndice fuera de rango',
                     style: TextStyle(color: Colors.red, fontSize: 14),
                   );
                 }
@@ -330,3 +330,4 @@ class AnalysisSection extends StatelessWidget {
     );
   }
 }
+

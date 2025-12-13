@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -258,7 +258,7 @@ class _FingerprintTrainingScreenState extends State<FingerprintTrainingScreen> {
 
     while (DateTime.now().isBefore(end)) {
       await _scanOnce(wait: sampleWait);
-      _pendingAutoScan = false; // evitar disparos automáticos durante captura
+      _pendingAutoScan = false; // evitar disparos automÃ¡ticos durante captura
       for (final entry in _lastLevels.entries) {
         if (_selectedBssids.isNotEmpty &&
             !_selectedBssids.contains(entry.key)) {
@@ -281,7 +281,7 @@ class _FingerprintTrainingScreenState extends State<FingerprintTrainingScreen> {
   Future<void> _captureFingerprint() async {
     final position = _selectedPosition;
     if (position == null) {
-      _showSnack('Selecciona coordenadas válidas antes de capturar.');
+      _showSnack('Selecciona coordenadas vÃ¡lidas antes de capturar.');
       return;
     }
     if (_selectedBssids.isEmpty) {
@@ -365,6 +365,7 @@ class _FingerprintTrainingScreenState extends State<FingerprintTrainingScreen> {
       return;
     }
 
+    if (!mounted) return;
     final selected = await showDialog<File?>(
       context: context,
       builder:
@@ -391,7 +392,7 @@ class _FingerprintTrainingScreenState extends State<FingerprintTrainingScreen> {
       final raw = await selected.readAsString();
       final data = jsonDecode(raw);
       if (data is! Map || data['samples'] is! List) {
-        throw const FormatException('Formato inválido');
+        throw const FormatException('Formato invÃ¡lido');
       }
       final samples =
           (data['samples'] as List)
@@ -460,7 +461,7 @@ class _FingerprintTrainingScreenState extends State<FingerprintTrainingScreen> {
             LatLng(0, x),
             LatLng(_mapHeightMeters, x),
           ],
-          color: Colors.grey.withOpacity(0.2),
+          color: Colors.grey.withValues(alpha: 0.2),
           strokeWidth: 0.5,
         ),
       );
@@ -472,7 +473,7 @@ class _FingerprintTrainingScreenState extends State<FingerprintTrainingScreen> {
             LatLng(y, 0),
             LatLng(y, _mapWidthMeters),
           ],
-          color: Colors.grey.withOpacity(0.2),
+          color: Colors.grey.withValues(alpha: 0.2),
           strokeWidth: 0.5,
         ),
       );
@@ -549,7 +550,7 @@ class _FingerprintTrainingScreenState extends State<FingerprintTrainingScreen> {
             polygons: [
               Polygon(
                 points: _bounds,
-                color: Colors.blue.withOpacity(0.05),
+                color: Colors.blue.withValues(alpha: 0.05),
                 borderColor: Colors.blueGrey,
                 borderStrokeWidth: 2,
               ),
@@ -593,7 +594,7 @@ class _FingerprintTrainingScreenState extends State<FingerprintTrainingScreen> {
       builder: (context, _) {
         final items = _repository.samples;
         if (items.isEmpty) {
-          return const Text('Aún no hay huellas guardadas.');
+          return const Text('AÃºn no hay huellas guardadas.');
         }
         return SizedBox(
           height: 200,
@@ -603,7 +604,7 @@ class _FingerprintTrainingScreenState extends State<FingerprintTrainingScreen> {
             itemBuilder: (context, index) {
               final sample = items[index];
               final coords =
-                  'X=${sample.position.longitude.toStringAsFixed(2)} · Y=${sample.position.latitude.toStringAsFixed(2)}';
+                  'X=${sample.position.longitude.toStringAsFixed(2)} Â· Y=${sample.position.latitude.toStringAsFixed(2)}';
               final entries =
                   sample.rssiByBssid.entries.toList()
                     ..sort((a, b) => b.value.compareTo(a.value));
@@ -801,7 +802,7 @@ class _FingerprintTrainingScreenState extends State<FingerprintTrainingScreen> {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        'Plano no encontrado (${widget.imageAssetPath}). Se muestra la grilla vacía.',
+                        'Plano no encontrado (${widget.imageAssetPath}). Se muestra la grilla vacÃ­a.',
                       ),
                     ),
                   const SizedBox(height: 12),
@@ -831,7 +832,7 @@ class _FingerprintTrainingScreenState extends State<FingerprintTrainingScreen> {
                             context: context,
                             builder:
                                 (context) => SimpleDialog(
-                                  title: const Text('Duración de captura'),
+                                  title: const Text('DuraciÃ³n de captura'),
                                   children: [
                                     for (final option in [
                                       const Duration(seconds: 15),
@@ -863,7 +864,7 @@ class _FingerprintTrainingScreenState extends State<FingerprintTrainingScreen> {
                         },
                         icon: const Icon(Icons.timer),
                         label: Text(
-                          'Duración: ${_captureDuration.inSeconds >= 60 ? '${_captureDuration.inMinutes} min' : '${_captureDuration.inSeconds} s'}',
+                          'DuraciÃ³n: ${_captureDuration.inSeconds >= 60 ? '${_captureDuration.inMinutes} min' : '${_captureDuration.inSeconds} s'}',
                         ),
                       ),
                     ],

@@ -1,4 +1,4 @@
-import 'dart:math';
+﻿import 'dart:math';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'cone_path_cache.dart';
@@ -78,7 +78,7 @@ class OrientationConePainter extends CustomPainter {
   void _paintFallbackIndicator(Canvas canvas, Size size) {
     try {
       final paint = Paint()
-        ..color = config.baseColor.withOpacity(0.3)
+        ..color = config.baseColor.withValues(alpha: 0.3)
         ..style = PaintingStyle.fill;
       
       canvas.drawCircle(
@@ -216,7 +216,7 @@ class SimpleOrientationConePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final paint = Paint()
-      ..color = color.withOpacity(opacity)
+      ..color = color.withValues(alpha: opacity)
       ..style = PaintingStyle.fill;
     
     // Simple triangular cone without caching

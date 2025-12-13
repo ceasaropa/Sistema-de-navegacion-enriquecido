@@ -293,5 +293,266 @@ extension _MapRoutes on _MapScreenState {
     }
     return false;
   }
+
+  Future<void> _openRouteExportPicker() async {
+    if (!_initContext.gridInitialized) {
+      _showUserMessage('La grilla no está lista', Colors.orange);
+      return;
+    }
+
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final files = await dir
+          .list()
+          .where(
+            (entity) =>
+                entity is File &&
+                entity.path.toLowerCase().endsWith('.json'),
+          )
+          .cast<File>()
+          .toList();
+
+      if (files.isEmpty) {
+        _showUserMessage(
+          'No hay exports de ruta en ${dir.path}',
+          Colors.orange,
+        );
+        return;
+      }
+
+      files.sort(
+        (a, b) =>
+            b.statSync().modified.compareTo(a.statSync().modified),
+      );
+
+      if (!mounted) return;
+      final selected = await showDialog<File?>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: const Text('Selecciona route export'),
+          children: [
+            ...files.map(
+              (file) => SimpleDialogOption(
+                onPressed: () => Navigator.of(context).pop(file),
+                child: Text(_fileNameFromPath(file.path)),
+              ),
+            ),
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancelar'),
+            ),
+          ],
+        ),
+      );
+
+      if (selected == null) return;
+
+      final raw = await selected.readAsString();
+      final data = jsonDecode(raw);
+      final parsed = _parseRouteExport(data);
+
+      if (parsed == null || parsed.primary.length < 2) {
+        _showUserMessage(
+          'Formato de route export no reconocido',
+          Colors.red,
+        );
+        return;
+      }
+
+      final routeCells = <Point<int>>[];
+      for (final latLng in [...parsed.primary, ...parsed.recalculated]) {
+        try {
+          routeCells.add(latLngToGrid(latLng));
+        } catch (_) {
+          // Ignore points we cannot project to the grid
+        }
+      }
+
+      final newVisiblePOIs = routeCells.isEmpty
+          ? <POI>[]
+          : pointsOfInterest
+              .where((poi) => isPOINearRoute(poi.cell, routeCells))
+              .toList();
+
+      if (!mounted) return;
+
+      setState(() {
+        final importedCopy = List<LatLng>.from(parsed.primary);
+        startPoint = importedCopy.first;
+        goalPoint = importedCopy.last;
+        path = importedCopy;
+        _primaryRoute = importedCopy;
+        _recalculatedRoute = List<LatLng>.from(parsed.recalculated);
+        if (parsed.walk.isNotEmpty) {
+          _walkTrail
+            ..clear()
+            ..addAll(parsed.walk);
+        }
+        _routePOIs = [...newVisiblePOIs, ..._userPOIs];
+        visiblePOIs = _routePOIs;
+        _lastDistanceToGoalMeters = null;
+        _navigationMode = _globalSensorManager?.isRunning == true;
+      });
+
+      _showUserMessage(
+        'Route export cargado (${parsed.primary.length} puntos)',
+        Colors.green,
+      );
+    } catch (e) {
+      debugPrint('Error cargando route export: $e');
+      _showUserMessage(
+        'No se pudo cargar el route export',
+        Colors.red,
+      );
+    }
+  }
+
+  ({List<LatLng> primary, List<LatLng> recalculated, List<LatLng> walk})?
+      _parseRouteExport(dynamic data) {
+    Iterable<dynamic>? primaryPoints;
+    Iterable<dynamic>? recalculatedPoints;
+    Iterable<dynamic>? walkPoints;
+
+    if (data is Map) {
+      for (final key in ['route', 'path', 'points']) {
+        final candidate = data[key];
+        if (candidate is List) {
+          primaryPoints = candidate;
+          break;
+        }
+      }
+
+      // Soportar export de sesiones con samples
+      if (primaryPoints == null && data['samples'] is List) {
+        primaryPoints = data['samples'] as List;
+      }
+
+      // Export agrupado (primaryRoute, recalculatedRoute, userWalkTrail)
+      if (data['primaryRoute'] is Map &&
+          data['primaryRoute']['points'] is List) {
+        primaryPoints = data['primaryRoute']['points'] as List;
+      }
+      if (data['recalculatedRoute'] is Map &&
+          data['recalculatedRoute']['points'] is List) {
+        recalculatedPoints = data['recalculatedRoute']['points'] as List;
+      }
+      if (data['userWalkTrail'] is Map &&
+          data['userWalkTrail']['points'] is List) {
+        walkPoints = data['userWalkTrail']['points'] as List;
+      }
+
+      if (primaryPoints == null) {
+        for (final key in ['primaryRoute', 'recalculatedRoute', 'userWalkTrail']) {
+          final routeSection = data[key];
+          if (routeSection is Map && routeSection['points'] is List) {
+            primaryPoints = routeSection['points'] as List;
+            break;
+          }
+        }
+      }
+    } else if (data is List) {
+      primaryPoints = data;
+    }
+
+    if (primaryPoints == null) return null;
+
+    final primary = <LatLng>[];
+    final recalculated = <LatLng>[];
+    final walk = <LatLng>[];
+
+    for (final item in primaryPoints) {
+      if (item is Map) {
+        final latLng = _extractLatLngFromMap(item);
+        if (latLng != null) primary.add(latLng);
+      } else if (item is List && item.length >= 2) {
+        final lat = item[0];
+        final lng = item[1];
+        if (lat is num && lng is num) {
+          primary.add(LatLng(lat.toDouble(), lng.toDouble()));
+        }
+      }
+    }
+
+    if (recalculatedPoints != null) {
+      for (final item in recalculatedPoints) {
+        if (item is Map) {
+          final latLng = _extractLatLngFromMap(item);
+          if (latLng != null) recalculated.add(latLng);
+        }
+      }
+    }
+
+    if (walkPoints != null) {
+      for (final item in walkPoints) {
+        if (item is Map) {
+          final latLng = _extractLatLngFromMap(item);
+          if (latLng != null) walk.add(latLng);
+        }
+      }
+    }
+
+    return primary.isEmpty
+        ? null
+        : (primary: primary, recalculated: recalculated, walk: walk);
+  }
+
+  LatLng? _extractLatLngFromMap(Map item) {
+    final lat = _toDouble(
+      item['routeLat'] ??
+          item['route_lat'] ??
+          item['lat'] ??
+          item['latitude'] ??
+          item['userLat'] ??
+          item['user_lat'],
+    );
+    final lng = _toDouble(
+      item['routeLng'] ??
+          item['route_lon'] ??
+          item['route_longitude'] ??
+          item['lng'] ??
+          item['lon'] ??
+          item['longitude'] ??
+          item['userLng'] ??
+          item['user_lon'] ??
+          item['user_longitude'],
+    );
+
+    if (lat != null && lng != null) {
+      return LatLng(lat, lng);
+    }
+
+    // Si solo vienen coordenadas locales en metros
+    final xMeters = _toDouble(item['routeX'] ?? item['route_x'] ?? item['x']);
+    final yMeters = _toDouble(item['routeY'] ?? item['route_y'] ?? item['y']);
+    if (xMeters != null && yMeters != null) {
+      return _metersOffsetToLatLng(xMeters, yMeters);
+    }
+
+    return null;
+  }
+
+  LatLng _metersOffsetToLatLng(double xMeters, double yMeters) {
+    final latOffset = yMeters / 111320.0;
+    final lngOffset =
+        xMeters / (111320.0 * cos(startBounds.latitude * pi / 180));
+    return LatLng(
+      startBounds.latitude + latOffset,
+      startBounds.longitude + lngOffset,
+    );
+  }
+
+  double? _toDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value.replaceAll(',', '.'));
+    return null;
+  }
+
+  String _fileNameFromPath(String fullPath) {
+    final segments = fullPath.split(Platform.pathSeparator);
+    if (segments.isEmpty) return fullPath;
+    return segments.last.isEmpty && segments.length > 1
+        ? segments[segments.length - 2]
+        : segments.last;
+  }
 }
 // ignore_for_file: invalid_use_of_protected_member

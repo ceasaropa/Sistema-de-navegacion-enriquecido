@@ -1,4 +1,4 @@
-import 'dart:math';
+﻿import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../models/sensor_states.dart';
 import 'orientation_cone_config.dart';
@@ -177,8 +177,8 @@ class _OrientationArrowWidgetState extends State<OrientationArrowWidget>
         child: Icon(
           widget.isTrailPoint ? Icons.circle : Icons.navigation,
           color: widget.isTrailPoint 
-              ? Colors.blueGrey.withOpacity(0.5)
-              : Colors.blue.withOpacity(0.7),
+              ? Colors.blueGrey.withValues(alpha: 0.5)
+              : Colors.blue.withValues(alpha: 0.7),
           size: widget.isTrailPoint ? 10 : widget.arrowState.size * 0.6,
         ),
       ),
@@ -234,14 +234,14 @@ class _OrientationArrowWidgetState extends State<OrientationArrowWidget>
               child: Container(
                 decoration: BoxDecoration(
                   color: widget.isTrailPoint 
-                      ? Colors.blue.withOpacity(0.3)
-                      : Colors.blue.withOpacity(0.1),
+                      ? Colors.blue.withValues(alpha: 0.3)
+                      : Colors.blue.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   widget.isTrailPoint ? Icons.circle : Icons.navigation,
                   color: widget.isTrailPoint 
-                      ? Colors.blueGrey.withOpacity(0.7)
+                      ? Colors.blueGrey.withValues(alpha: 0.7)
                       : Colors.blue,
                   size: widget.isTrailPoint ? 12 : widget.arrowState.size * 0.6,
                   shadows: const [

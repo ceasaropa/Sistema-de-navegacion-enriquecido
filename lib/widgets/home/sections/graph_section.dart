@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:proyecto_imu_v1_3/sensor/data/sensor_processor.dart';
 import 'package:proyecto_imu_v1_3/sensor/sensor_manager.dart';
 import 'package:proyecto_imu_v1_3/widgets/graphbuilder.dart';
@@ -74,15 +74,15 @@ class GraphSection extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            Colors.white.withOpacity(0.1),
-            Colors.white.withOpacity(0.05),
+            Colors.white.withValues(alpha: 0.1),
+            Colors.white.withValues(alpha: 0.05),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: Colors.white.withOpacity(0.2),
+          color: Colors.white.withValues(alpha: 0.2),
           width: 1,
         ),
       ),
@@ -94,7 +94,7 @@ class GraphSection extends StatelessWidget {
               Icon(Icons.tune, color: Colors.white, size: 20),
               const SizedBox(width: 8),
               const Text(
-                'Seleccionar Ventana para Análisis',
+                'Seleccionar Ventana para AnÃ¡lisis',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
@@ -110,10 +110,10 @@ class GraphSection extends StatelessWidget {
               vertical: 4,
             ),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: Colors.white.withOpacity(0.2),
+                color: Colors.white.withValues(alpha: 0.2),
                 width: 1,
               ),
             ),
@@ -123,7 +123,7 @@ class GraphSection extends StatelessWidget {
                 hint: Text(
                   'Elige una ventana para visualizar',
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.7),
+                    color: Colors.white.withValues(alpha: 0.7),
                   ),
                 ),
                 dropdownColor: const Color(0xFF1A1E3A),
@@ -134,7 +134,7 @@ class GraphSection extends StatelessWidget {
                 isExpanded: true,
                 icon: Icon(
                   Icons.arrow_drop_down,
-                  color: Colors.white.withOpacity(0.7),
+                  color: Colors.white.withValues(alpha: 0.7),
                 ),
                 items: availableWindows.map((index) {
                   return DropdownMenuItem<int>(
@@ -156,114 +156,114 @@ class GraphSection extends StatelessWidget {
   Widget _buildGraphs() {
     return Column(
       children: [
-        // Sección de Acelerómetro
+        // SecciÃ³n de AcelerÃ³metro
         SectionTitle(
-          title: 'Datos del Acelerómetro',
+          title: 'Datos del AcelerÃ³metro',
           icon: Icons.speed,
           color: const Color(0xFF667eea),
         ),
         GraphCard(
-          title: 'Acelerómetro (Señal Original)',
+          title: 'AcelerÃ³metro (SeÃ±al Original)',
           data: dataProcessor.accMagnitudeListDesfasada,
           color: const Color(0xFF667eea),
           graphBuilder: graphBuilder,
-          peakThreshold: 1.2, // ⭐ umbralPicoSinFiltrar
-          valleyThreshold: -0.6, // ⭐ umbralValleSinFiltrar
+          peakThreshold: 1.2, // â­ umbralPicoSinFiltrar
+          valleyThreshold: -0.6, // â­ umbralValleSinFiltrar
         ),
         
-        // NUEVO: Gráfica para el filtro de 2do orden
+        // NUEVO: GrÃ¡fica para el filtro de 2do orden
         GraphCard(
-          title: 'Acelerómetro (Filtro 2do Orden)',
+          title: 'AcelerÃ³metro (Filtro 2do Orden)',
           data: dataProcessor.accMagnitudeListFiltered2ndOrder.sublist(0, dataProcessor.index),
           color: const Color(0xFFF7B733), // Color nuevo para diferenciar
           graphBuilder: graphBuilder,
-          peakThreshold: 1.0, // ⭐ umbralPico
-          valleyThreshold: -0.5, // ⭐ umbralValle
+          peakThreshold: 1.0, // â­ umbralPico
+          valleyThreshold: -0.5, // â­ umbralValle
         ),
 
-        // NUEVO: Gráfica para el filtro de 4to orden
+        // NUEVO: GrÃ¡fica para el filtro de 4to orden
         GraphCard(
-          title: 'Acelerómetro (Filtro 4to Orden)',
+          title: 'AcelerÃ³metro (Filtro 4to Orden)',
           data: dataProcessor.accMagnitudeListFiltered4thOrder.sublist(0, dataProcessor.index),
           color: const Color(0xFF8FD9A8), // Color nuevo para diferenciar
           graphBuilder: graphBuilder,
-          peakThreshold: 1.0, // ⭐ umbralPico
-          valleyThreshold: -0.5, // ⭐ umbralValle
+          peakThreshold: 1.0, // â­ umbralPico
+          valleyThreshold: -0.5, // â­ umbralValle
         ),
 
         GraphCard(
-          title: 'Acelerómetro (Filtro 4to Orden + EMA)', // Título actualizado para mayor claridad
+          title: 'AcelerÃ³metro (Filtro 4to Orden + EMA)', // TÃ­tulo actualizado para mayor claridad
           data: dataProcessor.accMagnitudeListFiltered.sublist(0, dataProcessor.index),
           color: const Color(0xFF4ECDC4),
           graphBuilder: graphBuilder,
-          peakThreshold: 1.0, // ⭐ umbralPico
-          valleyThreshold: -0.5, // ⭐ umbralValle
+          peakThreshold: 1.0, // â­ umbralPico
+          valleyThreshold: -0.5, // â­ umbralValle
         ),
         const SizedBox(height: 20),
 
-        // Sección de Giroscopio
+        // SecciÃ³n de Giroscopio
         SectionTitle(
           title: 'Datos del Giroscopio',
           icon: Icons.rotate_right,
           color: const Color(0xFFFF6B6B),
         ),
         GraphCard(
-          title: 'Giroscopio (Señal Original)',
+          title: 'Giroscopio (SeÃ±al Original)',
           data: dataProcessor.gyroMagnitudeListDesfasada,
           color: const Color(0xFFFF6B6B),
           graphBuilder: graphBuilder,
-          peakThreshold: 1.0, // ⭐ umbralGyroPico (señal original, más permisivo)
-          valleyThreshold: -1.0, // ⭐ Simétrico para valles de gyro
+          peakThreshold: 1.0, // â­ umbralGyroPico (seÃ±al original, mÃ¡s permisivo)
+          valleyThreshold: -1.0, // â­ SimÃ©trico para valles de gyro
         ),
         GraphCard(
-          title: 'Giroscopio (Señal Filtrada)',
+          title: 'Giroscopio (SeÃ±al Filtrada)',
           data: dataProcessor.ventanaGyroXYZFiltradaList,
           color: const Color(0xFFFF8E53),
           graphBuilder: graphBuilder,
-          peakThreshold: 1.0, // ⭐ umbralGyroPico
-          valleyThreshold: -1.0, // ⭐ Simétrico para valles de gyro
+          peakThreshold: 1.0, // â­ umbralGyroPico
+          valleyThreshold: -1.0, // â­ SimÃ©trico para valles de gyro
         ),
         const SizedBox(height: 20),
 
-        // Sección de Análisis
+        // SecciÃ³n de AnÃ¡lisis
         SectionTitle(
-          title: 'Análisis de Pasos',
+          title: 'AnÃ¡lisis de Pasos',
           icon: Icons.analytics,
           color: const Color(0xFFFFD93D),
         ),
         GraphCard(
-          title: 'Detección: Cruces, Picos y Valles',
+          title: 'DetecciÃ³n: Cruces, Picos y Valles',
           data: dataProcessor.unionCrucesPicosVallesListFiltradoTotal,
           color: const Color(0xFF9C27B0),
           graphBuilder: graphBuilder,
-          peakThreshold: 1.0, // ⭐ umbralPico (datos ya procesados)
-          valleyThreshold: -0.5, // ⭐ umbralValle (datos ya procesados)
+          peakThreshold: 1.0, // â­ umbralPico (datos ya procesados)
+          valleyThreshold: -0.5, // â­ umbralValle (datos ya procesados)
         ),
         GraphCard(
-          title: 'Detección: Cruces, Picos y Valles(sin simbolos consecutivos)',
+          title: 'DetecciÃ³n: Cruces, Picos y Valles(sin simbolos consecutivos)',
           data: dataProcessor.primeraFilaMatrizOrdenada,
           color: const Color(0xFF9C27B0),
           graphBuilder: graphBuilder,
-          peakThreshold: 1.0, // ⭐ umbralPico (datos ya procesados)
-          valleyThreshold: -0.5, // ⭐ umbralValle (datos ya procesados)
+          peakThreshold: 1.0, // â­ umbralPico (datos ya procesados)
+          valleyThreshold: -0.5, // â­ umbralValle (datos ya procesados)
         ),
 
-        // Gráfico de ventana específica si está seleccionada
+        // GrÃ¡fico de ventana especÃ­fica si estÃ¡ seleccionada
         if (selectedWindowIndex != null &&
             dataProcessor.matrizsignalfiltertotal.length > selectedWindowIndex!) ...[
           const SizedBox(height: 20),
           SectionTitle(
-            title: 'Ventana Específica',
+            title: 'Ventana EspecÃ­fica',
             icon: Icons.view_module,
             color: const Color(0xFF00BCD4),
           ),
           GraphCard(
-            title: 'Ventana ${selectedWindowIndex! + 1} - Análisis Detallado',
+            title: 'Ventana ${selectedWindowIndex! + 1} - AnÃ¡lisis Detallado',
             data: dataProcessor.matrizsignalfiltertotal[selectedWindowIndex!],
             color: const Color(0xFF00BCD4),
             graphBuilder: graphBuilder,
-            peakThreshold: 1.0, // ⭐ umbralPico (datos estabilizados)
-            valleyThreshold: -0.5, // ⭐ umbralValle (datos estabilizados)
+            peakThreshold: 1.0, // â­ umbralPico (datos estabilizados)
+            valleyThreshold: -0.5, // â­ umbralValle (datos estabilizados)
           ),
         ],
       ],
@@ -284,7 +284,7 @@ class GraphSection extends StatelessWidget {
                 child: Icon(
                   Icons.show_chart,
                   size: 80,
-                  color: Colors.white.withOpacity(0.3),
+                  color: Colors.white.withValues(alpha: 0.3),
                 ),
               );
             },
@@ -294,17 +294,17 @@ class GraphSection extends StatelessWidget {
             'Grabando datos...',
             style: TextStyle(
               fontSize: 18,
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
               fontWeight: FontWeight.w500,
             ),
           ),
           const SizedBox(height: 8),
           Text(
-            'Los gráficos se mostrarán cuando detengas la grabación',
+            'Los grÃ¡ficos se mostrarÃ¡n cuando detengas la grabaciÃ³n',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 14,
-              color: Colors.white.withOpacity(0.5),
+              color: Colors.white.withValues(alpha: 0.5),
             ),
           ),
         ],
@@ -312,3 +312,4 @@ class GraphSection extends StatelessWidget {
     );
   }
 }
+

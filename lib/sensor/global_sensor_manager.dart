@@ -42,7 +42,6 @@ class GlobalSensorManager extends ChangeNotifier {
   final List<bool> _clampYFlags = [];
   double _anchorX = 0.0;
   double _anchorY = 0.0;
-  DateTime? _lastOverrideTime;
 
   // Stream controllers for real-time updates
   final StreamController<PositionState> _positionController = StreamController<PositionState>.broadcast();

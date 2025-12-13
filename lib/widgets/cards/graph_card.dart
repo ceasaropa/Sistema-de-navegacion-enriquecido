@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+﻿import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:proyecto_imu_v1_3/widgets/graphbuilder.dart';
@@ -39,9 +39,9 @@ class GraphCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 20),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.05),
+        color: Colors.white.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.1), width: 1),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1), width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -70,7 +70,7 @@ class GraphCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.2),
+                  color: color.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
@@ -93,12 +93,12 @@ class GraphCard extends StatelessWidget {
               color: Colors.white,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: Colors.black.withOpacity(0.1),
+                color: Colors.black.withValues(alpha: 0.1),
                 width: 1.2,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.1),
+                  color: Colors.black.withValues(alpha: 0.1),
                   blurRadius: 12,
                   offset: const Offset(0, 6),
                 ),
@@ -154,10 +154,10 @@ class GraphCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.03),
+                color: Colors.white.withValues(alpha: 0.03),
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: Colors.white.withOpacity(0.1),
+                  color: Colors.white.withValues(alpha: 0.1),
                   width: 1,
                 ),
               ),
@@ -167,7 +167,7 @@ class GraphCard extends StatelessWidget {
                     children: [
                       Icon(
                         Icons.trending_up,
-                        color: color.withOpacity(0.8),
+                        color: color.withValues(alpha: 0.8),
                         size: 16,
                       ),
                       const SizedBox(width: 6),
@@ -176,7 +176,7 @@ class GraphCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: Colors.white.withOpacity(0.9),
+                          color: Colors.white.withValues(alpha: 0.9),
                         ),
                       ),
                     ],
@@ -190,14 +190,14 @@ class GraphCard extends StatelessWidget {
                           analysisResults['peaks'].length,
                           analysisResults['peakRange'],
                           Icons.keyboard_arrow_up,
-                          Colors.green.withOpacity(0.8),
+                          Colors.green.withValues(alpha: 0.8),
                           'Rango',
                         ),
                       ),
                       Container(
                         width: 1,
                         height: 40,
-                        color: Colors.white.withOpacity(0.1),
+                        color: Colors.white.withValues(alpha: 0.1),
                       ),
                       Expanded(
                         child: _buildPeakValleyInfo(
@@ -205,7 +205,7 @@ class GraphCard extends StatelessWidget {
                           analysisResults['valleys'].length,
                           analysisResults['valleyRange'],
                           Icons.keyboard_arrow_down,
-                          Colors.red.withOpacity(0.8),
+                          Colors.red.withValues(alpha: 0.8),
                           'Rango',
                         ),
                       ),
@@ -252,7 +252,7 @@ class GraphCard extends StatelessWidget {
       children: [
         Text(
           label,
-          style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.6)),
+          style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.6)),
         ),
         const SizedBox(height: 4),
         Text(
@@ -286,7 +286,7 @@ class GraphCard extends StatelessWidget {
               label,
               style: TextStyle(
                 fontSize: 12,
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white.withValues(alpha: 0.7),
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -303,7 +303,7 @@ class GraphCard extends StatelessWidget {
         ),
         Text(
           '$metricLabel: ${range.toStringAsFixed(3)}',
-          style: TextStyle(fontSize: 10, color: Colors.white.withOpacity(0.6)),
+          style: TextStyle(fontSize: 10, color: Colors.white.withValues(alpha: 0.6)),
         ),
       ],
     );
@@ -312,7 +312,7 @@ class GraphCard extends StatelessWidget {
   Widget _buildSmallMetric(String label, String value, IconData icon) {
     return Column(
       children: [
-        Icon(icon, color: Colors.white.withOpacity(0.6), size: 14),
+        Icon(icon, color: Colors.white.withValues(alpha: 0.6), size: 14),
         const SizedBox(height: 2),
         Text(
           value,
@@ -324,7 +324,7 @@ class GraphCard extends StatelessWidget {
         ),
         Text(
           label,
-          style: TextStyle(fontSize: 9, color: Colors.white.withOpacity(0.5)),
+          style: TextStyle(fontSize: 9, color: Colors.white.withValues(alpha: 0.5)),
         ),
       ],
     );
@@ -465,3 +465,4 @@ class GraphCard extends StatelessWidget {
     return stdDev / mean.abs();
   }
 }
+

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 class SectionTitle extends StatelessWidget {
   final String title;
@@ -22,7 +22,7 @@ class SectionTitle extends StatelessWidget {
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [color, color.withOpacity(0.8)]),
+              gradient: LinearGradient(colors: [color, color.withValues(alpha: 0.8)]),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(icon, color: Colors.white, size: 18),
@@ -42,7 +42,7 @@ class SectionTitle extends StatelessWidget {
               margin: const EdgeInsets.only(left: 16),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [color.withOpacity(0.3), Colors.transparent],
+                  colors: [color.withValues(alpha: 0.3), Colors.transparent],
                 ),
               ),
             ),
@@ -52,3 +52,4 @@ class SectionTitle extends StatelessWidget {
     );
   }
 }
+

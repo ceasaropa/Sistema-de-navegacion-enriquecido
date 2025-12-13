@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'screens/home_screen.dart';
@@ -9,8 +9,8 @@ void main() {
   FlutterError.onError = (FlutterErrorDetails details) {
     FlutterError.presentError(details);
     if (kDebugMode) {
-      print('Flutter Error: ${details.exception}');
-      print('Stack trace: ${details.stack}');
+      debugPrint('Flutter Error: ${details.exception}');
+      debugPrint('Stack trace: ${details.stack}');
     }
   };
 
@@ -24,8 +24,8 @@ void main() {
     runApp(const MyApp());
   }, (error, stack) {
     if (kDebugMode) {
-      print('Uncaught error: $error');
-      print('Stack trace: $stack');
+      debugPrint('Uncaught error: $error');
+      debugPrint('Stack trace: $stack');
     }
     // Log error for debugging but don't crash the app
     FlutterError.reportError(FlutterErrorDetails(
@@ -54,7 +54,7 @@ class MyApp extends StatelessWidget {
         ErrorWidget.builder = (FlutterErrorDetails errorDetails) {
           return Scaffold(
             appBar: AppBar(
-              title: const Text('Error de la Aplicación'),
+              title: const Text('Error de la AplicaciÃ³n'),
               backgroundColor: Colors.red,
             ),
             body: Center(
@@ -70,7 +70,7 @@ class MyApp extends StatelessWidget {
                     ),
                     const SizedBox(height: 16),
                     const Text(
-                      'La aplicación ha encontrado un error',
+                      'La aplicaciÃ³n ha encontrado un error',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -177,14 +177,14 @@ class _SafeAppHomeState extends State<SafeAppHome> {
       return const MapScreen();
     } catch (e) {
       if (kDebugMode) {
-        print('Error loading MapScreen, falling back to HomeScreen: $e');
+        debugPrint('Error loading MapScreen, falling back to HomeScreen: $e');
       }
       // Fallback to HomeScreen if MapScreen fails
       try {
         return const HomeScreen();
       } catch (homeError) {
         if (kDebugMode) {
-          print('Error loading HomeScreen: $homeError');
+          debugPrint('Error loading HomeScreen: $homeError');
         }
         throw 'Both MapScreen and HomeScreen failed to initialize';
       }
@@ -203,7 +203,7 @@ class _SafeAppHomeState extends State<SafeAppHome> {
             ),
             const SizedBox(height: 24),
             Text(
-              'Inicializando aplicación...',
+              'Inicializando aplicaciÃ³n...',
               style: TextStyle(
                 fontSize: 16,
                 color: Colors.white.withAlpha(200),
@@ -229,7 +229,7 @@ class _SafeAppHomeState extends State<SafeAppHome> {
     
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Error de Inicialización'),
+        title: const Text('Error de InicializaciÃ³n'),
         backgroundColor: Colors.orange,
         elevation: 0,
       ),
@@ -254,7 +254,7 @@ class _SafeAppHomeState extends State<SafeAppHome> {
               ),
               const SizedBox(height: 24),
               const Text(
-                'Error al inicializar la aplicación',
+                'Error al inicializar la aplicaciÃ³n',
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.bold,
@@ -264,7 +264,7 @@ class _SafeAppHomeState extends State<SafeAppHome> {
               ),
               const SizedBox(height: 16),
               Text(
-                'La aplicación encontró un problema durante la inicialización. Por favor, intenta una de las siguientes opciones:',
+                'La aplicaciÃ³n encontrÃ³ un problema durante la inicializaciÃ³n. Por favor, intenta una de las siguientes opciones:',
                 style: TextStyle(
                   fontSize: 14,
                   color: Colors.white.withAlpha(200),
@@ -281,7 +281,7 @@ class _SafeAppHomeState extends State<SafeAppHome> {
                     border: Border.all(color: Colors.red.withAlpha(100)),
                   ),
                   child: Text(
-                    'Error técnico: $displayError',
+                    'Error tÃ©cnico: $displayError',
                     style: const TextStyle(
                       fontSize: 12,
                       color: Colors.red,
@@ -307,7 +307,7 @@ class _SafeAppHomeState extends State<SafeAppHome> {
                         _attemptInitialization();
                       },
                       icon: const Icon(Icons.refresh),
-                      label: const Text('Reintentar Inicialización'),
+                      label: const Text('Reintentar InicializaciÃ³n'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: const Color(0xFF4ECDC4),
                         foregroundColor: Colors.white,
@@ -329,7 +329,7 @@ class _SafeAppHomeState extends State<SafeAppHome> {
                         );
                       },
                       icon: const Icon(Icons.home),
-                      label: const Text('Ir a Pantalla de Análisis'),
+                      label: const Text('Ir a Pantalla de AnÃ¡lisis'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.blue,
                         foregroundColor: Colors.white,

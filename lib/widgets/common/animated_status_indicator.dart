@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 class AnimatedStatusIndicator extends StatelessWidget {
   final bool isRunning;
@@ -21,13 +21,13 @@ class AnimatedStatusIndicator extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withOpacity(0.1),
-            Colors.white.withOpacity(0.05),
+            Colors.white.withValues(alpha: 0.1),
+            Colors.white.withValues(alpha: 0.05),
           ],
         ),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: Colors.white.withOpacity(0.2),
+          color: Colors.white.withValues(alpha: 0.2),
           width: 1,
         ),
       ),
@@ -59,7 +59,7 @@ class AnimatedStatusIndicator extends StatelessWidget {
                         color: (isRunning
                                 ? const Color(0xFFFF6B6B)
                                 : const Color(0xFF4ECDC4))
-                            .withOpacity(0.3),
+                            .withValues(alpha: 0.3),
                         blurRadius: 12,
                         offset: const Offset(0, 4),
                       ),
@@ -92,7 +92,7 @@ class AnimatedStatusIndicator extends StatelessWidget {
                   'Frecuencia: ${frequency.toStringAsFixed(1)} Hz',
                   style: TextStyle(
                     fontSize: 14,
-                    color: Colors.white.withOpacity(0.7),
+                    color: Colors.white.withValues(alpha: 0.7),
                   ),
                 ),
               ],
@@ -103,3 +103,4 @@ class AnimatedStatusIndicator extends StatelessWidget {
     );
   }
 }
+

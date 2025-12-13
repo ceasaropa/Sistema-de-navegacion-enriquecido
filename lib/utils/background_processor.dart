@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:isolate';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
@@ -43,19 +43,19 @@ class BackgroundProcessor {
       // Configurar listener para mensajes del isolate
       _receiveSubscription = _receivePort!.listen(_handleIsolateMessage);
       
-      // Esperar confirmación de inicialización
+      // Esperar confirmaciÃ³n de inicializaciÃ³n
       await _sendCommand('init', null);
       
       _isInitialized = true;
       PerformanceMonitor.instance.recordEvent('background_processor_init_complete');
       
       if (kDebugMode) {
-        print('BackgroundProcessor initialized successfully');
+        debugPrint('BackgroundProcessor initialized successfully');
       }
     } catch (e) {
       PerformanceMonitor.instance.recordEvent('background_processor_init_error');
       if (kDebugMode) {
-        print('Failed to initialize BackgroundProcessor: $e');
+        debugPrint('Failed to initialize BackgroundProcessor: $e');
       }
       rethrow;
     } finally {
@@ -136,11 +136,11 @@ class BackgroundProcessor {
       final goalY = data['goalY'] as int;
 
       if (kDebugMode) {
-        print('ISOLATE: Grid size: ${grid.length}x${grid.isNotEmpty ? grid[0].length : 0}');
-        print('ISOLATE: Start: ($startX, $startY), Goal: ($goalX, $goalY)');
+        debugPrint('ISOLATE: Grid size: ${grid.length}x${grid.isNotEmpty ? grid[0].length : 0}');
+        debugPrint('ISOLATE: Start: ($startX, $startY), Goal: ($goalX, $goalY)');
       }
 
-      // Configurar obstáculos
+      // Configurar obstÃ¡culos
       final obstacles = List<List<bool>>.from(data['obstacles']);
       for (int i = 0; i < grid.length; i++) {
         for (int j = 0; j < grid[i].length; j++) {
@@ -153,28 +153,28 @@ class BackgroundProcessor {
       // Validate start and goal are within bounds and walkable
       if (startX < 0 || startX >= grid.length || startY < 0 || startY >= grid[0].length) {
         if (kDebugMode) {
-          print('ISOLATE ERROR: Start point out of bounds');
+          debugPrint('ISOLATE ERROR: Start point out of bounds');
         }
         return [];
       }
       
       if (goalX < 0 || goalX >= grid.length || goalY < 0 || goalY >= grid[0].length) {
         if (kDebugMode) {
-          print('ISOLATE ERROR: Goal point out of bounds');
+          debugPrint('ISOLATE ERROR: Goal point out of bounds');
         }
         return [];
       }
 
       if (!grid[startX][startY].walkable) {
         if (kDebugMode) {
-          print('ISOLATE ERROR: Start point is not walkable');
+          debugPrint('ISOLATE ERROR: Start point is not walkable');
         }
         return [];
       }
 
       if (!grid[goalX][goalY].walkable) {
         if (kDebugMode) {
-          print('ISOLATE ERROR: Goal point is not walkable');
+          debugPrint('ISOLATE ERROR: Goal point is not walkable');
         }
         return [];
       }
@@ -189,13 +189,13 @@ class BackgroundProcessor {
       final path = dStarLite.computeShortestPath();
       
       if (kDebugMode) {
-        print('ISOLATE: Path computation result: ${path.length} nodes');
+        debugPrint('ISOLATE: Path computation result: ${path.length} nodes');
       }
 
       return path;
     } catch (e) {
       if (kDebugMode) {
-        print('ISOLATE ERROR: Error calculating path in isolate: $e');
+        debugPrint('ISOLATE ERROR: Error calculating path in isolate: $e');
       }
       return [];
     }
@@ -294,7 +294,7 @@ class BackgroundProcessor {
   }
 
   static List<Map<String, dynamic>> _findObstacleClusters(List<List<bool>> obstacles) {
-    // Implementación básica de clustering de obstáculos
+    // ImplementaciÃ³n bÃ¡sica de clustering de obstÃ¡culos
     final visited = List.generate(
       obstacles.length, 
       (_) => List.filled(obstacles[0].length, false)
@@ -360,7 +360,7 @@ class BackgroundProcessor {
   }
 
   static List<Map<String, dynamic>> _findCorridors(List<List<bool>> obstacles) {
-    // Implementación simplificada de detección de corredores
+    // ImplementaciÃ³n simplificada de detecciÃ³n de corredores
     final corridors = <Map<String, dynamic>>[];
     
     for (int i = 1; i < obstacles.length - 1; i++) {
@@ -387,7 +387,7 @@ class BackgroundProcessor {
   }
 
   static List<Map<String, int>> _findChokePoints(List<List<bool>> obstacles) {
-    // Implementación básica de detección de puntos críticos
+    // ImplementaciÃ³n bÃ¡sica de detecciÃ³n de puntos crÃ­ticos
     final chokePoints = <Map<String, int>>[];
     
     for (int i = 1; i < obstacles.length - 1; i++) {
@@ -404,7 +404,7 @@ class BackgroundProcessor {
             }
           }
           
-          // Un punto crítico tiene pocos vecinos libres
+          // Un punto crÃ­tico tiene pocos vecinos libres
           if (freeNeighbors <= 2) {
             chokePoints.add({'x': i, 'y': j});
           }
@@ -443,7 +443,7 @@ class BackgroundProcessor {
     
     // Handle other message types if needed
     if (kDebugMode) {
-      print('WARNING: Unknown message type received: ${message.runtimeType}');
+      debugPrint('WARNING: Unknown message type received: ${message.runtimeType}');
     }
   }
 
@@ -465,7 +465,7 @@ class BackgroundProcessor {
     return completer.future;
   }
 
-  // API pública
+  // API pÃºblica
   Future<List<Node>> calculatePath({
     required List<List<Node>> grid,
     required int startX,
@@ -484,7 +484,7 @@ class BackgroundProcessor {
         }).toList()
       ).toList();
 
-      // Crear matriz de obstáculos
+      // Crear matriz de obstÃ¡culos
       final obstacles = grid.map((row) =>
         row.map((node) => !node.walkable).toList()
       ).toList();
@@ -515,19 +515,19 @@ class BackgroundProcessor {
               convertedPath.add(nodeData);
             } else {
               if (kDebugMode) {
-                print('WARNING: Invalid node data format: $nodeData');
+                debugPrint('WARNING: Invalid node data format: $nodeData');
               }
             }
           }
         } catch (e) {
           if (kDebugMode) {
-            print('ERROR: Failed to convert node data: $nodeData, error: $e');
+            debugPrint('ERROR: Failed to convert node data: $nodeData, error: $e');
           }
         }
       }
       
       if (kDebugMode) {
-        print('Background processor: Successfully converted ${convertedPath.length} nodes');
+        debugPrint('Background processor: Successfully converted ${convertedPath.length} nodes');
       }
       
       return convertedPath;
@@ -535,7 +535,7 @@ class BackgroundProcessor {
     } catch (e) {
       PerformanceMonitor.instance.recordEvent('background_path_calculation_error');
       if (kDebugMode) {
-        print('Background path calculation failed: $e');
+        debugPrint('Background path calculation failed: $e');
       }
       return [];
     }
@@ -556,7 +556,7 @@ class BackgroundProcessor {
       return await _sendCommand<Map<String, dynamic>>('processLargeDataset', data);
     } catch (e) {
       if (kDebugMode) {
-        print('Dataset processing failed: $e');
+        debugPrint('Dataset processing failed: $e');
       }
       return {'error': e.toString()};
     }
@@ -569,7 +569,7 @@ class BackgroundProcessor {
       });
     } catch (e) {
       if (kDebugMode) {
-        print('Grid optimization failed: $e');
+        debugPrint('Grid optimization failed: $e');
       }
       return {'error': e.toString()};
     }
@@ -588,3 +588,4 @@ class BackgroundProcessor {
     PerformanceMonitor.instance.recordEvent('background_processor_disposed');
   }
 }
+

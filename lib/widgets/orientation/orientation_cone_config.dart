@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 /// Configuration class for orientation cone appearance and behavior
 class OrientationConeConfig {
@@ -126,19 +126,19 @@ class OrientationConeConfig {
   }
   
   /// Get cone fill color with applied opacity
-  Color get fillColor => baseColor.withOpacity(baseOpacity);
+  Color get fillColor => baseColor.withValues(alpha: baseOpacity);
   
   /// Get cone border color with applied opacity
-  Color get borderColor => baseColor.withOpacity(borderOpacity);
+  Color get borderColor => baseColor.withValues(alpha: borderOpacity);
   
   /// Get scaled cone length for trail points
   double get trailConeLength => coneLength * trailScaleFactor;
   
   /// Get trail fill color with reduced opacity
-  Color get trailFillColor => baseColor.withOpacity(baseOpacity * trailOpacityFactor);
+  Color get trailFillColor => baseColor.withValues(alpha: baseOpacity * trailOpacityFactor);
   
   /// Get trail border color with reduced opacity
-  Color get trailBorderColor => baseColor.withOpacity(borderOpacity * trailOpacityFactor);
+  Color get trailBorderColor => baseColor.withValues(alpha: borderOpacity * trailOpacityFactor);
   
   /// Create gradient for cone fill
   RadialGradient createConeGradient() {
@@ -152,9 +152,9 @@ class OrientationConeConfig {
       center: Alignment.topCenter,
       radius: 1.0,
       colors: [
-        baseColor.withOpacity(baseOpacity * 1.2), // Center more opaque
-        baseColor.withOpacity(baseOpacity * 0.8), // Middle
-        baseColor.withOpacity(baseOpacity * 0.3), // Edges more transparent
+        baseColor.withValues(alpha: baseOpacity * 1.2), // Center more opaque
+        baseColor.withValues(alpha: baseOpacity * 0.8), // Middle
+        baseColor.withValues(alpha: baseOpacity * 0.3), // Edges more transparent
         Colors.transparent, // Extremes invisible
       ],
       stops: const [0.0, 0.4, 0.7, 1.0],
@@ -173,8 +173,8 @@ class OrientationConeConfig {
       center: Alignment.topCenter,
       radius: 1.0,
       colors: [
-        baseColor.withOpacity(baseOpacity * trailOpacityFactor * 0.8),
-        baseColor.withOpacity(baseOpacity * trailOpacityFactor * 0.4),
+        baseColor.withValues(alpha: baseOpacity * trailOpacityFactor * 0.8),
+        baseColor.withValues(alpha: baseOpacity * trailOpacityFactor * 0.4),
         Colors.transparent,
       ],
       stops: const [0.0, 0.6, 1.0],
@@ -197,7 +197,7 @@ class OrientationConeConfig {
   String toString() {
     return 'OrientationConeConfig('
            'length: $coneLength, '
-           'angle: $coneAngle°, '
+           'angle: $coneAngleÂ°, '
            'color: $baseColor, '
            'opacity: $baseOpacity, '
            'animated: $enableAnimation)';

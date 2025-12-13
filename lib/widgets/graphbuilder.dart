@@ -1,4 +1,4 @@
-import 'dart:math' as math;
+﻿import 'dart:math' as math;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
@@ -154,7 +154,7 @@ class GraphBuilder {
               ),
               belowBarData: BarAreaData(
                 show: true,
-                color: color.withOpacity(0.05),
+                color: color.withValues(alpha: 0.05),
               ),
             ),
             if (filteredPeaks.isNotEmpty)
@@ -200,14 +200,14 @@ class GraphBuilder {
             drawHorizontalLine: true,
             getDrawingHorizontalLine: (value) {
               return FlLine(
-                color: Colors.grey.shade400.withOpacity(0.6),
+                color: Colors.grey.shade400.withValues(alpha: 0.6),
                 strokeWidth: 0.8,
                 dashArray: [4, 4],
               );
             },
             getDrawingVerticalLine: (value) {
               return FlLine(
-                color: Colors.grey.shade400.withOpacity(0.6),
+                color: Colors.grey.shade400.withValues(alpha: 0.6),
                 strokeWidth: 0.8,
                 dashArray: [4, 4],
               );
@@ -282,7 +282,7 @@ class GraphBuilder {
               if (minY <= 0 && maxY >= 0)
                 HorizontalLine(
                   y: 0,
-                  color: Colors.black.withOpacity(0.6),
+                  color: Colors.black.withValues(alpha: 0.6),
                   strokeWidth: 1,
                   dashArray: [6, 6],
                 ),
@@ -299,3 +299,4 @@ class GraphBuilder {
   );
   }
 }
+

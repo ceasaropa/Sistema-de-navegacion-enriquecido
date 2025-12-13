@@ -32,9 +32,9 @@ class PerformanceMonitor {
     
     _isMonitoring = true;
     _monitoringTimer = Timer.periodic(_monitoringInterval, _collectMetrics);
-    
+
     if (kDebugMode) {
-      print('PerformanceMonitor: Started monitoring');
+      debugPrint('PerformanceMonitor: Started monitoring');
     }
   }
 
@@ -44,9 +44,9 @@ class PerformanceMonitor {
     _isMonitoring = false;
     _monitoringTimer?.cancel();
     _monitoringTimer = null;
-    
+
     if (kDebugMode) {
-      print('PerformanceMonitor: Stopped monitoring');
+      debugPrint('PerformanceMonitor: Stopped monitoring');
     }
   }
 
@@ -66,10 +66,10 @@ class PerformanceMonitor {
       
       // Limpiar historial si es demasiado grande
       _cleanupHistory();
-      
+
     } catch (e) {
       if (kDebugMode) {
-        print('PerformanceMonitor: Error collecting metrics: $e');
+        debugPrint('PerformanceMonitor: Error collecting metrics: $e');
       }
     }
   }
@@ -126,9 +126,9 @@ class PerformanceMonitor {
     );
     
     _recentEvents.add(event);
-    
+
     if (kDebugMode && _isMonitoring) {
-      print('PerformanceMonitor: Event recorded - $eventName');
+      debugPrint('PerformanceMonitor: Event recorded - $eventName');
     }
   }
 
@@ -142,13 +142,13 @@ class PerformanceMonitor {
       final duration = DateTime.now().difference(startTime);
       
       _eventDurations.putIfAbsent(eventName, () => []).add(duration);
-      
+
       recordEvent('${eventName}_completed', {
         'duration_ms': duration.inMilliseconds,
       });
-      
+
       if (kDebugMode) {
-        print('PerformanceMonitor: ${eventName} took ${duration.inMilliseconds}ms');
+        debugPrint('PerformanceMonitor: $eventName took ${duration.inMilliseconds}ms');
       }
     }
   }
@@ -293,9 +293,9 @@ class PerformanceMonitor {
     _memoryUsageHistory.clear();
     _cpuUsageHistory.clear();
     _frameRateHistory.clear();
-    
+
     if (kDebugMode) {
-      print('PerformanceMonitor: Metrics cleared');
+      debugPrint('PerformanceMonitor: Metrics cleared');
     }
   }
 

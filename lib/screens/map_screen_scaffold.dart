@@ -254,6 +254,13 @@ extension _MapScaffold on _MapScreenState {
         ),
         const SizedBox(height: 8),
         _decoratedIconButton(
+          icon: Icons.file_open,
+          color: Colors.indigo,
+          tooltip: 'Cargar route export',
+          onPressed: _openRouteExportPicker,
+        ),
+        const SizedBox(height: 8),
+        _decoratedIconButton(
           icon: _isAddingObstacleMode ? Icons.shield : Icons.shield_outlined,
           color: _isAddingObstacleMode ? Colors.orange : Colors.brown,
           tooltip: _isAddingObstacleMode

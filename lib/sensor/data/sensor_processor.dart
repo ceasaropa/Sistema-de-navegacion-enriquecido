@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:proyecto_imu_v1_3/sensor/data/low_pass_filter.dart';
 import 'package:proyecto_imu_v1_3/sensor/data/clasificador_de_datos.dart';
 import 'package:proyecto_imu_v1_3/sensor/data/fusion_y_acortamiento_datos.dart';
@@ -145,7 +146,7 @@ class DataProcessor {
   /// Ejecuta toda la secuencia de análisis para una ventana de datos específica.
   void _processPipelineForWindow(int inicio, int fin) {
     if (inicio < desfase) {
-      print(
+      debugPrint(
         "Esperando más datos para procesar la primera ventana con desfase...",
       );
       return;
@@ -156,14 +157,14 @@ class DataProcessor {
         inicio >= readings.length ||
         inicio < 0 ||
         fin <= inicio) {
-      print(
+      debugPrint(
         "Parámetros de ventana inválidos: inicio=$inicio, fin=$fin, readings.length=${readings.length}",
       );
       return;
     }
 
     if (inicio - desfase < 0 || fin - desfase > readings.length) {
-      print(
+      debugPrint(
         "Desfase inválido: inicio-desfase=${inicio - desfase}, fin-desfase=${fin - desfase}",
       );
       return;

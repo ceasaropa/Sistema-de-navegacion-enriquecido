@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:proyecto_imu_v1_3/sensor/data/sensor_processor.dart';
 import 'package:proyecto_imu_v1_3/sensor/guardar/savedata.dart';
 
@@ -42,7 +42,7 @@ class RecordingControls extends StatelessWidget {
                       color: (isRunning
                               ? const Color(0xFFFF6B6B)
                               : const Color(0xFF667eea))
-                          .withOpacity(0.3),
+                          .withValues(alpha: 0.3),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -81,7 +81,7 @@ class RecordingControls extends StatelessWidget {
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF4ECDC4).withOpacity(0.3),
+                      color: const Color(0xFF4ECDC4).withValues(alpha: 0.3),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -110,3 +110,4 @@ class RecordingControls extends StatelessWidget {
         '-${now.second.toString().padLeft(2, '0')}';
   }
 }
+

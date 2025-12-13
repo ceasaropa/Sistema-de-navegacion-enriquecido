@@ -13,62 +13,52 @@ const Map<String, String> _baseDeReglas = <String, String>{
 };
 
 /// ===============================================================
-/// CONTROLADOR DIFUSO DE K – USUARIO 7 (con factor de escala)
+/// CONTROLADOR DIFUSO GLOBAL DE K (con factor de escala)
 /// ===============================================================
 class ControladorDifusoK {
-  /// Factor de corrección de distancia.
-  /// Para el usuario 7: 11 / 6.69 ≈ 1.64
-  final double factorEscala;
+  
 
-  const ControladorDifusoK({this.factorEscala = 1.15});
+  
 
   // ---------------------------------------------------------------
   // ETAPA 1: FUZIFICACIÓN
   // ---------------------------------------------------------------
 
+  /// Duración del paso (Tiempo) => Bajo / Medio / Alto
   Map<String, double> _fuzificarDuracion(double duracion) {
     if (!duracion.isFinite || duracion < 0) {
       duracion = 0.0;
     }
 
     return {
-      'Bajo': _triangular(duracion, 2.2, 4.9, 5.8),
-      'Medio': _triangular(duracion, 4.9, 5.8, 7.2),
-      'Alto': _triangular(duracion, 5.8, 7.2, 10.8),
+      'Bajo': _triangular(duracion, 39.5, 62.0, 77.0),
+      'Medio': _triangular(duracion, 62.0, 77.0, 95.0),
+      'Alto': _triangular(duracion, 77.0, 95.0, 220.0),
     };
   }
 
+  /// Longitud del paso (Magnitud) => Bajo / Medio / Alto
   Map<String, double> _fuzificarLongitudPaso(double longitud) {
     if (!longitud.isFinite || longitud < 0) {
       longitud = 0.0;
     }
 
     return {
-      'Bajo': _triangular(longitud, 52.0, 63.55, 78.1),
-      'Medio': _triangular(longitud, 63.55, 78.1, 88.9),
-      'Alto': _triangular(longitud, 78.1, 88.9, 148.0),
+      'Bajo': _triangular(longitud, 1.6, 3.22, 4.93),
+      'Medio': _triangular(longitud, 3.22, 4.93, 7.21),
+      'Alto': _triangular(longitud, 4.93, 7.21, 13.5),
     };
   }
-
-  // ---------------------------------------------------------------
-  // ETAPA 2: BASE DE REGLAS (Duración x Longitud -> nivel de K)
-  // ---------------------------------------------------------------
-  //
-  // Longitud Baja   Longitud Media   Longitud Alta
-  // Duración Baja      MuyBajo          Bajo             Medio
-  // Duración Media       Bajo          Medio             Alto
-  // Duración Alta       Medio           Alto             Alto
-  //
 
   // ---------------------------------------------------------------
   // ETAPA 3: DESDIFUSIFICACIÓN (salida crisp de K)
   // ---------------------------------------------------------------
   double _desdifusificar(Map<String, double> gradosActivacion) {
     const Map<String, double> valoresK = {
-      'MuyBajo': 0.313,
-      'Bajo': 0.366,
-      'Medio': 0.430,
-      'Alto': 0.481,
+      'MuyBajo': 0.33,
+      'Bajo': 0.38,
+      'Medio': 0.44,
+      'Alto': 0.50,
     };
 
     double numerador = 0.0;
@@ -89,7 +79,7 @@ class ControladorDifusoK {
       }
     }
 
-    return 0.430;
+    return 0.44; // Valor por defecto (medio global)
   }
 
   // ---------------------------------------------------------------
@@ -98,7 +88,7 @@ class ControladorDifusoK {
 
   double calcularK(double duracion, double longitudMagnitud) {
     if (!duracion.isFinite || !longitudMagnitud.isFinite) {
-      return 0.430;
+      return 0.44;
     }
 
     final gradosDuracion = _fuzificarDuracion(duracion);
@@ -128,13 +118,13 @@ class ControladorDifusoK {
     return _desdifusificar(gradosActivacionK);
   }
 
-  double getFactorEscala() => factorEscala;
+  
 
   double calcularLongitudPaso(double duracion, double magnitudPaso) {
     final k = calcularK(duracion, magnitudPaso);
-    final raizCuarta = pow(magnitudPaso.abs(), 0.25);
+    final raizCuarta = pow(magnitudPaso.abs (), 0.25);
     final longitudBase = k * raizCuarta;
-    return longitudBase * factorEscala;
+    return longitudBase;
   }
 
   // ---------------------------------------------------------------

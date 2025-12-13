@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -117,7 +117,7 @@ class _FingerprintOnlineScreenState extends State<FingerprintOnlineScreen> {
       if (!mounted) return;
       setState(() {
         _statusMessage =
-            'Se requiere acceso a la ubicación para estimar la posición.';
+            'Se requiere acceso a la ubicaciÃ³n para estimar la posiciÃ³n.';
       });
       return;
     }
@@ -628,7 +628,7 @@ class _FingerprintOnlineScreenState extends State<FingerprintOnlineScreen> {
                         LatLng(height, width),
                         LatLng(0, width),
                       ],
-                      color: Colors.blue.withOpacity(0.05),
+                      color: Colors.blue.withValues(alpha: 0.05),
                       borderStrokeWidth: 2,
                       borderColor: Colors.blueGrey,
                     ),
@@ -674,7 +674,7 @@ class _FingerprintOnlineScreenState extends State<FingerprintOnlineScreen> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    'No se encontró la imagen del plano (${widget.imageAssetPath}).',
+                    'No se encontrÃ³ la imagen del plano (${widget.imageAssetPath}).',
                   ),
                 ),
               ),
@@ -919,7 +919,7 @@ class _DatasetInfo {
     final count = samples.length;
     final dateLabel =
         generatedAt != null
-            ? ' · ${generatedAt!.toLocal().toString().split('.').first}'
+            ? ' Â· ${generatedAt!.toLocal().toString().split('.').first}'
             : '';
     return '$name ($count huellas)$dateLabel';
   }
@@ -940,12 +940,12 @@ class _MatchDetails extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Huella más cercana',
+          'Huella mÃ¡s cercana',
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
         Text(
-          'Coordenadas: X=${sample.position.longitude.toStringAsFixed(2)} m · '
+          'Coordenadas: X=${sample.position.longitude.toStringAsFixed(2)} m Â· '
           'Y=${sample.position.latitude.toStringAsFixed(2)} m',
         ),
         Text('Registrada: ${sample.timestamp.toLocal()}'),
@@ -962,3 +962,4 @@ class _MatchDetails extends StatelessWidget {
     );
   }
 }
+

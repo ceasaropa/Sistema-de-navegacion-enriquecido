@@ -1,0 +1,14 @@
+{
+  "frameworkVersion": "3.40.0-0.1.pre",
+  "channel": "main",
+  "repositoryUrl": "https://github.com/ceasaropa/TG_CS-main-1.git",
+  "frameworkRevision": "0d5b25f22e370ae244e7b57b76a586c0531945d6",
+  "frameworkCommitDate": "2025-12-11 12:25:24 -0500",
+  "engineRevision": "13e658725ddaa270601426d1485636157e38c34c",
+  "engineCommitDate": "2025-11-20 20:19:23.000Z",
+  "engineContentHash": "8bf2090718fea3655f466049a757f823898f0ad1",
+  "engineBuildDate": "2025-11-20 15:50:47.730",
+  "dartSdkVersion": "3.10.1",
+  "devToolsVersion": "2.51.1",
+  "flutterVersion": "3.40.0-0.1.pre"
+}

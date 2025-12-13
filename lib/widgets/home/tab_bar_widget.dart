@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 
 class TabBarWidget extends StatelessWidget {
   final int selectedTabIndex;
@@ -16,15 +16,15 @@ class TabBarWidget extends StatelessWidget {
       margin: const EdgeInsets.all(24),
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.1),
+        color: Colors.white.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.2), width: 1),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2), width: 1),
       ),
       child: Row(
         children: [
           _buildTabItem('Sensores', 0, Icons.sensors),
-          _buildTabItem('Análisis', 1, Icons.analytics_outlined),
-          _buildTabItem('Gráficos', 2, Icons.show_chart),
+          _buildTabItem('AnÃ¡lisis', 1, Icons.analytics_outlined),
+          _buildTabItem('GrÃ¡ficos', 2, Icons.show_chart),
         ],
       ),
     );
@@ -52,7 +52,7 @@ class TabBarWidget extends StatelessWidget {
               Icon(
                 icon,
                 size: 18,
-                color: isSelected ? Colors.white : Colors.white.withOpacity(0.6),
+                color: isSelected ? Colors.white : Colors.white.withValues(alpha: 0.6),
               ),
               const SizedBox(width: 6),
               Text(
@@ -60,7 +60,7 @@ class TabBarWidget extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                  color: isSelected ? Colors.white : Colors.white.withOpacity(0.6),
+                  color: isSelected ? Colors.white : Colors.white.withValues(alpha: 0.6),
                 ),
               ),
             ],
@@ -70,3 +70,4 @@ class TabBarWidget extends StatelessWidget {
     );
   }
 }
+
